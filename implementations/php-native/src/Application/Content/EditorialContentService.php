@@ -25,7 +25,6 @@ final class EditorialContentService
         $categoryKey=strtolower(trim($categoryKey));
         $reason=trim($reason);
         if ($question==='' || strlen($question)>500 || $answer==='' || strlen($answer)>50000 ||
-            
             !preg_match('/^[a-z][a-z0-9_-]{1,79}$/D',$categoryKey) ||
             $sortOrder < -10000 || $sortOrder > 10000 ||
             strlen($reason)<8 || strlen($reason)>500 ||
@@ -177,7 +176,6 @@ final class EditorialContentService
         $metaDescription=$metaDescription===null?null:trim($metaDescription);
         if (!self::validUuid($destinationId) || ($guideId!==null && !self::validUuid($guideId)) ||
             $title==='' || strlen($title)>190 || $content==='' || strlen($content)>100000 ||
-            
             ($metaTitle!==null && strlen($metaTitle)>190) ||
             ($metaDescription!==null && strlen($metaDescription)>320) ||
             strlen($reason)<8 || strlen($reason)>500 || strlen($requestId)<16 || strlen($requestId)>64) {
