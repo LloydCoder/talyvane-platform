@@ -84,6 +84,7 @@ final class PublicSiteController
             'footerNavigation'=>$footerNavigation,
             'locale'=>$canonicalLocale,
             'requestedLocale'=>$locale,
+            'homeUrl'=>$this->locales->localizedPath('/',$canonicalLocale),
             'localeOptions'=>$this->localeOptions('/'),
             'alternateLinks'=>$this->alternateLinks('/',$this->availableHomeLocales()),
             'requestId'=>$request->requestId,
