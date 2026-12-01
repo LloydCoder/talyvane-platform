@@ -57,7 +57,7 @@ final class EmailVerificationService
             );
             $guardian->execute(['user'=>$userId,'email'=>$email]);
             if ($guardian->fetchColumn()===false) {
-                throw new \\DomainException('Break-glass email verification requires an active, verified Owner with enabled MFA.');
+                throw new \DomainException('Break-glass email verification requires an active, verified Owner with enabled MFA.');
             }
         }
         if ($purpose === 'admin_primary' || $purpose === 'admin_recovery') {
