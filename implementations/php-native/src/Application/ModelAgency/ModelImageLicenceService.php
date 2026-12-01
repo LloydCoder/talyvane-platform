@@ -402,17 +402,24 @@ final class ModelImageLicenceService
             if(!hash_equals($applicationId,(string)$licence['application_id'])) {
                 throw new \DomainException('This image licence does not belong to the verified model workspace.');
             }
-            if(in_array($licence['status'],['revoked','expired'],true)) {
+            if(in_array($licence['status'],['revoked','expired'],true) &&
+                $licence['applicant_consent_decision']==='withdrawn') {
                 $this->pdo->commit();
                 return;
             }
-            if($licence['status']!=='active' && $licence['status']!=='draft') {
+            if(!in_array($licence['status'],['active','draft','revoked','expired'],true)) {
                 throw new \DomainException('This image licence cannot be withdrawn from the model workspace.');
             }
-            $this->pdo->prepare(
-                'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
-                 revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
-            )->execute(['reason'=>$this->encrypt($licenceId,'revocation_reason',$reason),'id'=>$licenceId]);
+            if(in_array($licence['status'],['active','draft'],true)) {
+                $this->pdo->prepare(
+                    'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
+                     revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                )->execute(['reason'=>$this->encrypt($licenceId,'revocation_reason',$reason),'id'=>$licenceId]);
+            } else {
+                $this->pdo->prepare(
+                    'UPDATE model_image_licences SET applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                )->execute(['id'=>$licenceId]);
+            }
             $this->pdo->prepare('UPDATE consent_grants SET granted=0,withdrawn_at=COALESCE(withdrawn_at,UTC_TIMESTAMP()) WHERE id=:id')
                 ->execute(['id'=>$licence['consent_grant_id']]);
             $pendingRenewals=$this->pdo->prepare(
