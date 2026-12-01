@@ -432,6 +432,11 @@ final class ModelImageLicenceService
                 $this->pdo->prepare(
                     'UPDATE consent_grants SET granted=0,withdrawn_at=COALESCE(withdrawn_at,UTC_TIMESTAMP()) WHERE id=:id'
                 )->execute(['id'=>$renewal['consent_grant_id']]);
+                $this->pdo->prepare(
+                    'UPDATE communication_outbox SET status="cancelled",claim_token=NULL,claimed_at=NULL,
+                     last_error_code="applicant_consent_withdrawn"
+                     WHERE related_type="model_licence" AND related_id=:id AND status IN ("pending","failed")'
+                )->execute(['id'=>$renewalId]);
                 $this->invalidateSubmissions((string)$renewalId,null,$renewalReason,'applicant');
                 $this->event((string)$renewal['application_id'],null,'application.image_licence_renewal_cancelled',
                     'Pending renewal offer cancelled after the model withdrew consent for the prior usage.',
