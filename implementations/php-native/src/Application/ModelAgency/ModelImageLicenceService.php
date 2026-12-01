@@ -131,17 +131,24 @@ final class ModelImageLicenceService
         $this->pdo->beginTransaction();
         try {
             $prior=$this->lockRow('model_image_licences',$priorLicenceId);
-            if (!in_array($prior['status'],['active','expired','revoked'],true)) {
-                throw new \DomainException('Only an active, expired or revoked image licence can be renewed.');
-            }
             $existing=$this->pdo->prepare(
-                'SELECT id FROM model_image_licences WHERE renewal_request_fingerprint=:fingerprint LIMIT 1 FOR UPDATE'
+                'SELECT id,renewed_from_licence_id,starts_on,ends_on,renewal_reason_ciphertext
+                 FROM model_image_licences WHERE renewal_request_fingerprint=:fingerprint LIMIT 1 FOR UPDATE'
             );
             $existing->execute(['fingerprint'=>$fingerprint]);
-            $existingId=$existing->fetchColumn();
-            if (is_string($existingId)) {
+            $existingRow=$existing->fetch(PDO::FETCH_ASSOC);
+            if (is_array($existingRow)) {
+                $existingReason=$this->decrypt((string)$existingRow['id'],'renewal_reason',(string)$existingRow['renewal_reason_ciphertext']);
+                if ($existingRow['renewed_from_licence_id']!==$priorLicenceId ||
+                    $existingRow['starts_on']!==$startsOn || $existingRow['ends_on']!==$endsOn ||
+                    !hash_equals($existingReason,$reason)) {
+                    throw new \DomainException('A renewal request reference cannot be reused for different terms.');
+                }
                 $this->pdo->commit();
-                return $existingId;
+                return (string)$existingRow['id'];
+            }
+            if (!in_array($prior['status'],['active','expired','revoked'],true)) {
+                throw new \DomainException('Only an active, expired or revoked image licence can be renewed.');
             }
             if (!is_string($prior['ends_on']) || $startsOn<=$prior['ends_on']) {
                 throw new \InvalidArgumentException('A renewal must start after the prior licence end date.');
