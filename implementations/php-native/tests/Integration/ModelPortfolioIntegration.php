@@ -251,6 +251,39 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $applicantConsentEvent=$pdo->prepare('SELECT actor_type FROM model_talent_application_events WHERE application_id=:application AND reason LIKE "%Model applicant granted consent%" ORDER BY created_at DESC LIMIT 1');
     $applicantConsentEvent->execute(['application'=>$applicationId]);
     $assert($applicantConsentEvent->fetchColumn()==='applicant','model licence consent is attributed to the applicant without a synthetic user');
+
+    $renewalStart=(new DateTimeImmutable($licenceTerms['ends_on'],new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+    $renewalEnd=(new DateTimeImmutable($renewalStart,new DateTimeZone('UTC')))->modify('+13 days')->format('Y-m-d');
+    $renewalRequestId=bin2hex(random_bytes(16));
+    $renewalReason='Renew the same purpose-specific usage rights for a new bounded term.';
+    $renewalId=$licences->createRenewalDraft($admin,$licenceId,$renewalStart,$renewalEnd,$renewalReason,$renewalRequestId);
+    $renewal=$pdo->prepare(
+        'SELECT status,renewed_from_licence_id,renewal_request_fingerprint,renewal_reason_ciphertext,
+                consent_grant_id,licensee_name,starts_on,ends_on
+         FROM model_image_licences WHERE id=:id'
+    );
+    $renewal->execute(['id'=>$renewalId]);$renewalRow=$renewal->fetch(PDO::FETCH_ASSOC);
+    $assert(is_array($renewalRow) && $renewalRow['status']==='draft' &&
+        $renewalRow['renewed_from_licence_id']===$licenceId &&
+        $renewalRow['starts_on']===$renewalStart && $renewalRow['ends_on']===$renewalEnd,
+        'renewal creates a distinct draft linked to the prior licence and a new non-overlapping term');
+    $assert(is_array($renewalRow) && $renewalRow['renewal_reason_ciphertext']!==$renewalReason &&
+        $renewalRow['licensee_name']!==$licenceTerms['licensee_name'],
+        'renewal reason and licensee identity remain encrypted at rest');
+    $renewalGrant=$pdo->prepare('SELECT granted FROM consent_grants WHERE id=:id');
+    $renewalGrant->execute(['id'=>$renewalRow['consent_grant_id']]);
+    $assert((int)$renewalGrant->fetchColumn()===0,
+        'renewal creates a fresh, ungranted model-consent record instead of reusing prior consent');
+    $sameRenewal=$licences->createRenewalDraft($admin,$licenceId,$renewalStart,$renewalEnd,$renewalReason,$renewalRequestId);
+    $assert($sameRenewal===$renewalId &&
+        (int)$pdo->query('SELECT COUNT(*) FROM model_image_licences WHERE renewal_request_fingerprint='. $pdo->quote(hash('sha256',$renewalRequestId)))->fetchColumn()===1,
+        'replaying the same renewal request returns the original draft without creating a duplicate');
+    $licences->offerForApplicantConsent($admin,$renewalId,'private/model-licences/renewal-execution-evidence-0001',bin2hex(random_bytes(16)));
+    $renewalPortal=array_values(array_filter($licences->applicantPortalLicences($applicationId),static fn(array $item):bool=>$item['id']===$renewalId));
+    $assert(is_array($renewalPortal[0]??null) && $renewalPortal[0]['status']==='awaiting_model_consent' &&
+        $renewalPortal[0]['terms_hash_valid']===true,
+        'renewal is offered through a new terms-bound model consent decision and remains inactive');
+
     try {
         $licences->createDraft($admin,$licensedAsset['id'],$agreementId,$licenceTerms,bin2hex(random_bytes(16)));
         $assert(false,'overlapping active same-purpose licence is rejected');
