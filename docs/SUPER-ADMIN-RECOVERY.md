@@ -173,6 +173,16 @@ This implementation adopts relevant recovery patterns from [NIST SP 800-63B-4, S
 
 The 64-character recovery key exceeds the NIST 64-bit minimum for saved recovery codes. The password plus saved recovery key follows one of the NIST AAL2 recovery method patterns. This is an implementation reference, not an AAL2 or NIST conformance claim: the full platform has not undergone an independent digital-identity assessment, and phishing-resistant authentication and identity-proofing controls remain separate work.
 
+## Native PHP deployment — initial password recovery before MFA
+
+The native login screen links to `/admin/first-login/recover`. This is the browser recovery path for the designated deployment Super Admin only while first login is still required and no MFA credential (including a pending enrolment) exists. It requires the account's primary email and the recovery email already registered and verified during installation. The installation recovery-key hash and completed-install state must also exist.
+
+The response is deliberately generic for eligible and ineligible accounts. When eligible, separate six-digit codes are sent to the primary and recovery mailboxes. Codes are stored as keyed hashes in the private database, expire, are rate-limited and can be claimed only once by a successful recovery transaction. The browser session expires after five minutes and is limited to five attempts. The new password must be at least 14 characters and contain lowercase, uppercase, number and symbol characters.
+
+A successful reset increments the administrator session version, clears remember tokens and pending authentication/MFA artifacts, records an audit/recovery event and notifies both addresses before commit. The offline recovery key is not rotated by this initial-password flow. The user is returned to sign-in and must enrol MFA before accessing the control room.
+
+This route is unavailable once MFA enrolment has started or completed. For a later lost-authenticator event where the current password and offline key are still available, use the private `manage-super-admin-recovery.php` CLI workflow below. If both the Super Admin password and offline key are lost, the preconfigured two-Owner break-glass workflow is required. Do not treat this initial recovery route as a substitute for the offline key or two-owner governance.
+
 ## Native PHP deployment — enrollment and recovery-contact rotation
 
 The native implementation provides the same recovery enrollment and contact-rotation operations through a private CLI script. Run as the private application owner from a trusted cPanel Terminal session:
