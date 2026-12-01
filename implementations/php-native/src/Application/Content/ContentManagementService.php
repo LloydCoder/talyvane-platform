@@ -160,6 +160,82 @@ final class ContentManagementService
         }
     }
 
+    /**
+     * Record an independent review for one exact immutable legal-policy revision.
+     * Evidence is an external reference, not a claim that the platform verifies counsel credentials.
+     */
+    public function approveLegalPolicyVersion(
+        Principal $reviewer,string $pageId,int $pageVersion,string $policyKey,
+        string $evidenceReference,string $reason,string $requestId
+    ): void {
+        Authorization::require($reviewer,'site.content.manage',true);
+        if (!$reviewer->hasRole('owner') && !$reviewer->hasRole('super_admin')) {
+            throw new \\DomainException('Only an Owner or Super Admin can record legal policy review.');
+        }
+        $policyMap=[
+            'privacy_notice'=>'privacy',
+            'terms_of_service'=>'terms',
+            'model_applicant_privacy'=>'model-applicant-privacy',
+            'model_adult_eligibility'=>'model-adult-eligibility',
+            'safeguarding_policy'=>'safeguarding-policy',
+            'consent_policy'=>'consent-policy',
+        ];
+        $evidenceReference=trim($evidenceReference);
+        $reason=trim($reason);
+        if ($pageVersion<1 || !isset($policyMap[$policyKey]) ||
+            strlen($evidenceReference)<8 || strlen($evidenceReference)>200 ||
+            preg_match('/^[A-Za-z0-9][A-Za-z0-9._:\\/-]*$/D',$evidenceReference)!==1 ||
+            strlen($reason)<20 || strlen($reason)>500 ||
+            preg_match('/[\\x00-\\x1F\\x7F]/',$reason)===1 ||
+            strlen($requestId)<16 || strlen($requestId)>64) {
+            throw new \\InvalidArgumentException('Legal policy approval details are invalid.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $pageQuery=$this->pdo->prepare('SELECT slug,version FROM site_pages WHERE id=:id FOR UPDATE');
+            $pageQuery->execute(['id'=>$pageId]);
+            $page=$pageQuery->fetch();
+            if (!is_array($page) || $page['slug']!==$policyMap[$policyKey] || (int)$page['version']!==$pageVersion) {
+                throw new \\DomainException('Legal policy approval must reference the exact current version of its matching policy page.');
+            }
+            $authorQuery=$this->pdo->prepare(
+                'SELECT changed_by FROM site_page_versions WHERE page_id=:page AND version=:version LIMIT 1'
+            );
+            $authorQuery->execute(['page'=>$pageId,'version'=>$pageVersion]);
+            $authorId=$authorQuery->fetchColumn();
+            if (!is_string($authorId) || hash_equals($authorId,$reviewer->id)) {
+                throw new \\DomainException('A different authorised reviewer must approve the legal policy version.');
+            }
+            $this->pdo->prepare(
+                'INSERT INTO site_legal_policy_approvals
+                 (id,page_id,page_version,policy_key,reviewer_user_id,evidence_reference,review_reason,approved_at,created_at)
+                 VALUES (:id,:page,:version,:policy,:reviewer,:evidence,:reason,UTC_TIMESTAMP(),UTC_TIMESTAMP())'
+            )->execute([
+                'id'=>self::uuid(),'page'=>$pageId,'version'=>$pageVersion,'policy'=>$policyKey,
+                'reviewer'=>$reviewer->id,'evidence'=>$evidenceReference,'reason'=>$reason,
+            ]);
+            $this->audit->record($reviewer->id,'legal_policy.version.approved','site_legal_policy',$policyKey,
+                $reason,null,['page_id'=>$pageId,'page_version'=>$pageVersion,'evidence_reference'=>$evidenceReference],
+                $requestId,'legal-policy-approval-v1');
+            $this->pdo->commit();
+        } catch (\\Throwable $error) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    /** @return array<string,mixed>|null */
+    public function legalPolicyApproval(string $pageId,int $pageVersion): ?array
+    {
+        $query=$this->pdo->prepare(
+            'SELECT policy_key,reviewer_user_id,evidence_reference,review_reason,approved_at
+             FROM site_legal_policy_approvals WHERE page_id=:page AND page_version=:version LIMIT 1'
+        );
+        $query->execute(['page'=>$pageId,'version'=>$pageVersion]);
+        $row=$query->fetch();
+        return is_array($row)?$row:null;
+    }
+
     public function publishPage(Principal $actor,string $pageId,string $reason,string $requestId): void
     {
         Authorization::require($actor,'site.content.manage',true);
@@ -168,7 +244,7 @@ final class ContentManagementService
         }
         $this->pdo->beginTransaction();
         try {
-            $query = $this->pdo->prepare('SELECT status,version,published_version FROM site_pages WHERE id = :id FOR UPDATE');
+            $query = $this->pdo->prepare('SELECT slug,status,version,published_version FROM site_pages WHERE id = :id FOR UPDATE');
             $query->execute(['id'=>$pageId]);
             $row = $query->fetch();
             if (!is_array($row)) {
@@ -176,6 +252,22 @@ final class ContentManagementService
             }
             $version = (int) $row['version'];
             $publishedVersion = $row['published_version'] === null ? null : (int) $row['published_version'];
+            $requiredPolicy=[
+                'privacy'=>'privacy_notice','terms'=>'terms_of_service',
+                'model-applicant-privacy'=>'model_applicant_privacy',
+                'model-adult-eligibility'=>'model_adult_eligibility',
+                'safeguarding-policy'=>'safeguarding_policy','consent-policy'=>'consent_policy',
+            ][$row['slug']]??null;
+            if ($requiredPolicy!==null) {
+                $approval=$this->pdo->prepare(
+                    'SELECT 1 FROM site_legal_policy_approvals
+                     WHERE page_id=:page AND page_version=:version AND policy_key=:policy LIMIT 1'
+                );
+                $approval->execute(['page'=>$pageId,'version'=>$version,'policy'=>$requiredPolicy]);
+                if ($approval->fetchColumn()===false) {
+                    throw new \\DomainException('This legal policy version requires independent review approval before publication.');
+                }
+            }
             if ($publishedVersion === $version) {
                 throw new \DomainException('There are no unpublished changes to promote.');
             }
