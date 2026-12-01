@@ -22,6 +22,9 @@ return [
     CONSTRAINT site_legal_policy_approval_page_fk FOREIGN KEY (page_id) REFERENCES site_pages(id) ON DELETE RESTRICT,
     CONSTRAINT site_legal_policy_approval_reviewer_fk FOREIGN KEY (reviewer_user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+"UPDATE site_pages SET status='draft',published_version=NULL,updated_at=UTC_TIMESTAMP()
+ WHERE slug IN ('privacy','terms','model-applicant-privacy','model-adult-eligibility','safeguarding-policy','consent-policy')
+   AND published_version IS NOT NULL",
 "CREATE TRIGGER site_legal_policy_approvals_no_update BEFORE UPDATE ON site_legal_policy_approvals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Legal policy approval evidence is immutable'",
 "CREATE TRIGGER site_legal_policy_approvals_no_delete BEFORE DELETE ON site_legal_policy_approvals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Legal policy approval evidence is immutable'"
 ];
