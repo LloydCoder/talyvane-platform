@@ -55,5 +55,25 @@ return [
    IF OLD.slot <> NEW.slot OR OLD.user_id <> NEW.user_id OR OLD.enrolled_at <> NEW.enrolled_at THEN
      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Break-glass guardian assignments are immutable';
    END IF;
+ END",
+"CREATE TRIGGER super_admin_guardians_reject_mfa_disable
+ BEFORE UPDATE ON admin_mfa_credentials
+ FOR EACH ROW
+ BEGIN
+   IF NEW.enabled_at IS NULL AND OLD.enabled_at IS NOT NULL AND EXISTS (
+     SELECT 1 FROM super_admin_recovery_guardians WHERE user_id = OLD.user_id
+   ) THEN
+     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Assigned break-glass guardian must retain enrolled MFA';
+   END IF;
+ END",
+"CREATE TRIGGER super_admin_guardians_reject_mfa_delete
+ BEFORE DELETE ON admin_mfa_credentials
+ FOR EACH ROW
+ BEGIN
+   IF EXISTS (
+     SELECT 1 FROM super_admin_recovery_guardians WHERE user_id = OLD.user_id
+   ) THEN
+     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Assigned break-glass guardian must retain enrolled MFA';
+   END IF;
  END"
 ];
