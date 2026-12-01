@@ -81,8 +81,9 @@ function runPublicVisitorIdentityBoundaryIntegration(PDO $pdo): int
         'public model application creates an application record but never a portal/admin user');
 
     $registration=new UserRegistrationService($pdo,$emailVerification,$limiter,$audit);
+    $registrationEmail='explicit-client-'.bin2hex(random_bytes(6)).'@example.test';
     $newUserId=$registration->register(
-        'explicit-client@example.test','Explicit-Client-Password-934!','client','203.0.113.23',bin2hex(random_bytes(16))
+        $registrationEmail,'Explicit-Client-Password-934!','client','203.0.113.23',bin2hex(random_bytes(16))
     );
     $newUser=$pdo->prepare('SELECT status,email_verified_at FROM users WHERE id=:id');
     $newUser->execute(['id'=>$newUserId]);
@@ -92,7 +93,7 @@ function runPublicVisitorIdentityBoundaryIntegration(PDO $pdo): int
     $assert(is_array($newUserRow)&&$newUserRow['status']==='pending'&&$newUserRow['email_verified_at']===null,
         'explicit registration persists a separate pending account identity');
     $assert($role->fetchColumn()==='client'&&count($mailer->messages)===1&&
-        $mailer->messages[0]['recipient']==='explicit-client@example.test',
+        $mailer->messages[0]['recipient']===$registrationEmail,
         'explicit public registration creates only the requested client role and starts primary-email verification');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn()===$beforeUsers+1,
         'only the explicit registration operation increases the user count');
