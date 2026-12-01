@@ -529,6 +529,7 @@ final class Bootstrap
         $router->add('GET', '/admin/content/{id}', static fn(Request $request, array $params): Response => $adminContent->edit($request, $params));
         $router->add('POST', '/admin/content/{id}', static fn(Request $request, array $params): Response => $adminContent->save($request, $params));
         $router->add('POST', '/admin/content/{id}/publish', static fn(Request $request, array $params): Response => $adminContent->publish($request, $params));
+        $router->add('POST', '/admin/content/{id}/legal-review', static fn(Request $request, array $params): Response => $adminContent->reviewLegalPolicy($request, $params));
 
         return new class($router) {
             public function __construct(private Router $router) {}
