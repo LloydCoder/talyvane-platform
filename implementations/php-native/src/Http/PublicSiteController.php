@@ -308,7 +308,7 @@ final class PublicSiteController
                JOIN testimonial_versions v ON v.testimonial_id=t.id AND v.version=t.published_version
                WHERE t.status="published" AND t.published_version IS NOT NULL AND TRIM(v.consent_reference)<>""
              UNION SELECT locale FROM navigation_items WHERE enabled=1
-             ORDER BY locale'
+             ORDER BY locale LIMIT 100'
         )->fetchAll(PDO::FETCH_COLUMN);
         $locales[]=$this->locales->defaultLocale();
         return array_values(array_unique($locales));
@@ -320,7 +320,7 @@ final class PublicSiteController
         return $this->pdo->query(
             'SELECT DISTINCT v.locale FROM site_faqs f
              JOIN site_faq_versions v ON v.faq_id=f.id AND v.version=f.published_version
-             WHERE f.status="published" AND f.published_version IS NOT NULL ORDER BY v.locale'
+             WHERE f.status="published" AND f.published_version IS NOT NULL ORDER BY v.locale LIMIT 100'
         )->fetchAll(PDO::FETCH_COLUMN);
     }
 
@@ -329,7 +329,7 @@ final class PublicSiteController
     {
         $query=$this->pdo->prepare(
             'SELECT locale FROM site_pages WHERE slug=:slug AND status="published"
-             AND published_version IS NOT NULL ORDER BY locale'
+             AND published_version IS NOT NULL ORDER BY locale LIMIT 100'
         );
         $query->execute(['slug'=>$slug]);
         return $query->fetchAll(PDO::FETCH_COLUMN);
