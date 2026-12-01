@@ -29,6 +29,24 @@ function runLegalPolicyApprovalIntegration(PDO $pdo): int
         $assert(true,'legal pages cannot be published without an exact-version approval');
     }
     try {
+        $service->savePage($author,$pageId,'ordinary-page','Terms of Service','en',
+            'Rename a legal page to avoid review.','Terms of Service',null,
+            'Attempt to bypass legal review',bin2hex(random_bytes(16)));
+        $assert(false,'reserved legal page slugs cannot be renamed to bypass review');
+    } catch (DomainException) {
+        $assert(true,'reserved legal page slugs cannot be renamed to bypass review');
+    }
+    $ordinaryId=$service->savePage($author,null,'ordinary-page','Ordinary Page','en',
+        'Ordinary informational content.','Ordinary Page',null,'Create ordinary page',bin2hex(random_bytes(16)));
+    try {
+        $service->savePage($author,$ordinaryId,'terms','Terms of Service','en',
+            'Convert an ordinary page to legal policy.','Terms of Service',null,
+            'Attempt to convert an ordinary page',bin2hex(random_bytes(16)));
+        $assert(false,'ordinary pages cannot be converted into reserved legal policy pages after creation');
+    } catch (DomainException) {
+        $assert(true,'ordinary pages cannot be converted into reserved legal policy pages after creation');
+    }
+    try {
         $service->approveLegalPolicyVersion($author,$pageId,1,'terms_of_service','LEGAL-REVIEW-REF-001',
             'The author cannot approve their own legal policy version',bin2hex(random_bytes(16)));
         $assert(false,'legal policy author cannot approve the same version');
