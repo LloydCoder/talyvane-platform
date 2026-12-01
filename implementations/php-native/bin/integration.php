@@ -20,7 +20,7 @@ $server->exec('CREATE DATABASE IF NOT EXISTS talyvane_native_test CHARACTER SET 
 $pdo = ConnectionFactory::mysql(['host'=>$host,'port'=>$port,'database'=>$name,'username'=>$user,'password'=>$password]);
 $runner = new MigrationRunner($pdo, dirname(__DIR__) . '/database/migrations');
 $applied = $runner->migrate();
-if (count($applied) !== 49 || $runner->migrate() !== []) {
+if (count($applied) !== 50 || $runner->migrate() !== []) {
     throw new RuntimeException('Native PHP migrations failed or are not idempotent.');
 }
 $referenceImporter = new ReferenceDataImporter($pdo);
@@ -75,6 +75,7 @@ require __DIR__ . '/../tests/Integration/SuperAdminRecoveryEnrollmentIntegration
 require __DIR__ . '/../tests/Integration/SuperAdminBreakGlassIntegration.php';
 require __DIR__ . '/../tests/Integration/InitialSuperAdminPasswordRecoveryIntegration.php';
 require __DIR__ . '/../tests/Integration/PublicVisitorIdentityBoundaryIntegration.php';
+require __DIR__ . '/../tests/Integration/LegalPolicyApprovalIntegration.php';
 $installerAssertions = runInstallerBootstrapIntegration($pdo);
 $membershipAssertions = runMembershipIntegration($pdo);
 $identityAssertions = runIdentityIntegration($pdo);
@@ -92,4 +93,5 @@ $recoveryAssertions = runSuperAdminRecoveryIntegration($pdo);
 $breakGlassAssertions = runSuperAdminBreakGlassIntegration($pdo);
 $initialRecoveryAssertions = runInitialSuperAdminPasswordRecoveryIntegration($pdo);
 $visitorIdentityAssertions = runPublicVisitorIdentityBoundaryIntegration($pdo);
-fwrite(STDOUT, sprintf("Native PHP MySQL integration: %d migrations, %d installer-bootstrap assertions, %d membership assertions, %d safeguarding assertions, %d identity assertions, %d profile-media assertions, %d model-agency/privacy assertions, %d model-casting assertions, %d model-portfolio assertions, %d content-management assertions, %d editorial-content assertions, %d enquiry/CRM assertions and %d audit-query assertions and %d Super Admin recovery assertions and %d recovery enrollment/rotation assertions and %d two-owner break-glass assertions and %d initial password recovery assertions and %d public visitor identity-boundary assertions passed.\n", count($applied), $installerAssertions, $membershipAssertions, $safeguardingAssertions, $identityAssertions, $mediaAssertions, $modelAgencyAssertions, $modelCastingAssertions, $modelPortfolioAssertions, $contentAssertions, $editorialAssertions, $enquiryAssertions, $auditAssertions, $recoveryAssertions, $recoveryEnrollmentAssertions, $breakGlassAssertions, $initialRecoveryAssertions, $visitorIdentityAssertions));
+$legalPolicyAssertions = runLegalPolicyApprovalIntegration($pdo);
+fwrite(STDOUT, sprintf("Native PHP MySQL integration: %d migrations, %d installer-bootstrap assertions, %d membership assertions, %d safeguarding assertions, %d identity assertions, %d profile-media assertions, %d model-agency/privacy assertions, %d model-casting assertions, %d model-portfolio assertions, %d content-management assertions, %d editorial-content assertions, %d enquiry/CRM assertions and %d audit-query assertions and %d Super Admin recovery assertions and %d recovery enrollment/rotation assertions and %d two-owner break-glass assertions and %d initial password recovery assertions and %d public visitor identity-boundary assertions and %d legal-policy approval assertions passed.\n", count($applied), $installerAssertions, $membershipAssertions, $safeguardingAssertions, $identityAssertions, $mediaAssertions, $modelAgencyAssertions, $modelCastingAssertions, $modelPortfolioAssertions, $contentAssertions, $editorialAssertions, $enquiryAssertions, $auditAssertions, $recoveryAssertions, $recoveryEnrollmentAssertions, $breakGlassAssertions, $initialRecoveryAssertions, $visitorIdentityAssertions, $legalPolicyAssertions));

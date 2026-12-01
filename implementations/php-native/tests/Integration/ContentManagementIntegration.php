@@ -17,6 +17,8 @@ function runContentManagementIntegration(PDO $pdo): int
     $adminId = (string) $pdo->query('SELECT id FROM users WHERE email = "native-admin@example.test"')->fetchColumn();
     $admin = new Principal($adminId,['super_admin'],true);
     $service = new ContentManagementService($pdo,new AuditLogger($pdo));
+    $reviewerId = (string) $pdo->query('SELECT id FROM users WHERE email = "native-client@example.test"')->fetchColumn();
+    $legalReviewer = new Principal($reviewerId,['owner'],true);
     $brand = $service->updateBrand($admin,[
         'brand_name'=>'Talyvane Studio',
         'tagline'=>'Independent representation, considered carefully',
@@ -35,6 +37,7 @@ function runContentManagementIntegration(PDO $pdo): int
         'This is the first reviewed privacy notice.','Privacy Notice','How this service handles information.',
         'Create first draft',bin2hex(random_bytes(16)));
     $assert($service->publicPage('privacy','en') === null,'draft CMS page is never visible publicly');
+    $service->approveLegalPolicyVersion($legalReviewer,$pageId,1,'privacy_notice','LEGAL-PRIVACY-REVIEW-001','Independent review of the initial privacy notice version',bin2hex(random_bytes(16)));
     $service->publishPage($admin,$pageId,'Legal reviewer approved first publication',bin2hex(random_bytes(16)));
     $firstPublished = $service->publicPage('privacy','en');
     $assert(is_array($firstPublished) && $firstPublished['content'] === 'This is the first reviewed privacy notice.' && (int) $firstPublished['version'] === 1,
@@ -45,6 +48,7 @@ function runContentManagementIntegration(PDO $pdo): int
     $stillPublished = $service->publicPage('privacy','en');
     $assert(is_array($stillPublished) && $stillPublished['content'] === 'This is the first reviewed privacy notice.' && (int) $stillPublished['version'] === 1,
         'saving a new draft never changes the currently published public snapshot');
+    $service->approveLegalPolicyVersion($legalReviewer,$pageId,2,'privacy_notice','LEGAL-PRIVACY-REVIEW-002','Independent review of the revised privacy notice version',bin2hex(random_bytes(16)));
     $service->publishPage($admin,$pageId,'Legal reviewer approved revised publication',bin2hex(random_bytes(16)));
     $public = $service->publicPage('privacy','en');
     $assert(is_array($public) && $public['content'] === 'This is the revised privacy notice.' && (int) $public['version'] === 2 && $public['status'] === 'published',
@@ -53,6 +57,7 @@ function runContentManagementIntegration(PDO $pdo): int
     $rollbackDraft = $service->publicPage('privacy','en');
     $assert(is_array($rollbackDraft) && $rollbackDraft['content'] === 'This is the revised privacy notice.' && (int) $rollbackDraft['version'] === 2,
         'rollback creates a draft and leaves the currently published snapshot unchanged');
+    $service->approveLegalPolicyVersion($legalReviewer,$pageId,3,'privacy_notice','LEGAL-PRIVACY-REVIEW-003','Independent review of the restored privacy notice version',bin2hex(random_bytes(16)));
     $service->publishPage($admin,$pageId,'Legal reviewer approved restored publication',bin2hex(random_bytes(16)));
     $restored = $service->publicPage('privacy','en');
     $assert(is_array($restored) && $restored['content'] === 'This is the first reviewed privacy notice.' && (int) $restored['version'] === 3,
