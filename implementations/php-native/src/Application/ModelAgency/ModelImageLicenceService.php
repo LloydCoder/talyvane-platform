@@ -47,7 +47,7 @@ final class ModelImageLicenceService
         );
         $agreementsQuery->bindValue(':limit',$limit,PDO::PARAM_INT);$agreementsQuery->execute();
         $licencesQuery=$this->pdo->prepare(
-            'SELECT id,licence_reference,application_id,portfolio_asset_id,status,purpose,territory_code,
+            'SELECT id,licence_reference,renewed_from_licence_id,application_id,portfolio_asset_id,status,purpose,territory_code,
                     channels,starts_on,ends_on,exclusivity,compensation_amount,currency_code,
                     licence_policy_version,activated_at,revoked_at,expired_at,created_at
              FROM model_image_licences ORDER BY created_at DESC LIMIT :limit'
