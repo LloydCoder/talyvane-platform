@@ -425,6 +425,7 @@ final class Bootstrap
         $router->add('POST', '/admin/model-agency/portfolio/licences', static fn(Request $request): Response => $adminModelPortfolio->createLicence($request));
         $router->add('POST', '/admin/model-agency/portfolio/licences/{id}/activate', static fn(Request $request,array $params): Response => $adminModelPortfolio->activateLicence($request,$params));
         $router->add('POST', '/admin/model-agency/portfolio/licences/{id}/revoke', static fn(Request $request,array $params): Response => $adminModelPortfolio->revokeLicence($request,$params));
+        $router->add('POST', '/admin/model-agency/portfolio/licences/{id}/renew', static fn(Request $request,array $params): Response => $adminModelPortfolio->renewLicence($request,$params));
         $router->add('GET', '/admin/model-agency/settlements', static fn(Request $request): Response => $adminModelSettlements->index($request));
         $router->add('POST', '/admin/model-agency/settlements/assignments/{id}/expenses', static fn(Request $request,array $params): Response => $adminModelSettlements->addExpense($request,$params));
         $router->add('POST', '/admin/model-agency/settlements/assignments/{id}/draft', static fn(Request $request,array $params): Response => $adminModelSettlements->createDraft($request,$params));
