@@ -101,5 +101,19 @@ function runContentManagementIntegration(PDO $pdo): int
         $localizedNavigation[0]['label']==='首頁',
         'navigation validates published page targets in canonical script-specific locales');
 
+
+    try {
+        $service->savePage(
+            $admin,$localizedPageId,'welcome','Bienvenue','fr-FR','Bienvenue.',
+            'Bienvenue','Page française.','Attempt to change immutable page locale',bin2hex(random_bytes(16))
+        );
+        $assert(false,'a page locale cannot change within an existing version lineage');
+    } catch (DomainException) {
+        $assert(true,'a page locale cannot change within an existing version lineage');
+    }
+    $stillLocalizedPage=$service->publicPage('welcome','zh-hant-tw');
+    $assert(is_array($stillLocalizedPage) && $stillLocalizedPage['content']==='歡迎來到我們的服務。',
+        'rejected locale mutation leaves the published locale snapshot unchanged');
+
     return $assertions;
 }
