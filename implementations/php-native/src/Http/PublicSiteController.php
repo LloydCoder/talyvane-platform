@@ -44,6 +44,7 @@ final class PublicSiteController
             'faqs'=>$faqs,
             'locale'=>$contentLocale,
             'requestedLocale'=>$locale,
+            'homeUrl'=>$this->locales->localizedPath('/',$contentLocale),
             'localeOptions'=>$this->localeOptions($path),
             'alternateLinks'=>$this->alternateLinks($path,$this->availableFaqLocales()),
             'canonicalUrl'=>$this->sitemap->canonicalUrl($this->locales->localizedPath($path,$contentLocale)),
