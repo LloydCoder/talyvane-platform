@@ -70,5 +70,23 @@ function runLegalPolicyApprovalIntegration(PDO $pdo): int
     } catch (DomainException) {
         $assert(true,'policy type must match the reserved legal page slug');
     }
+    $approvalId=(string)$pdo->query(
+        'SELECT id FROM site_legal_policy_approvals WHERE page_id='.$pdo->quote($pageId).' AND page_version=2'
+    )->fetchColumn();
+    try {
+        $pdo->prepare('UPDATE site_legal_policy_approvals SET review_reason="tampered" WHERE id=:id')->execute(['id'=>$approvalId]);
+        $assert(false,'legal approval evidence cannot be updated');
+    } catch (PDOException) {
+        $assert(true,'legal approval evidence cannot be updated');
+    }
+    try {
+        $pdo->prepare('DELETE FROM site_legal_policy_approvals WHERE id=:id')->execute(['id'=>$approvalId]);
+        $assert(false,'legal approval evidence cannot be deleted');
+    } catch (PDOException) {
+        $assert(true,'legal approval evidence cannot be deleted');
+    }
+    $assert((int)$pdo->query(
+        'SELECT COUNT(*) FROM site_legal_policy_approvals WHERE page_id='.$pdo->quote($pageId)
+    )->fetchColumn()===2,'both approved legal versions remain in the append-only review ledger');
     return $assertions;
 }
