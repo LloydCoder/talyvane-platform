@@ -198,12 +198,35 @@ final class EmailVerificationService
         $challenge=$this->pdo->prepare(
             'SELECT verified_at FROM email_verification_challenges
              WHERE user_id=:user AND email_address=:email AND purpose="guardian_break_glass"
-               AND superseded_at IS NULL ORDER BY created_at DESC LIMIT 1'
+               AND superseded_at IS NULL AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 1'
         );
         $challenge->execute(['user'=>$userId,'email'=>$email]);
         $row=$challenge->fetch();
         return is_array($row) && is_string($row['verified_at']) &&
             strtotime($row['verified_at'].' UTC')>=time()-300;
+    }
+
+    public function claimGuardianEmailVerification(string $userId,string $email): bool
+    {
+        $email=strtolower(trim($email));
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)) return false;
+        $eligible=$this->pdo->prepare(
+            'SELECT 1 FROM users u
+             INNER JOIN user_roles r ON r.user_id=u.id AND r.role_key="owner"
+             INNER JOIN admin_mfa_credentials m ON m.user_id=u.id AND m.enabled_at IS NOT NULL
+             WHERE u.id=:user AND LOWER(u.email)=:email AND u.status="active"
+               AND u.email_verified_at IS NOT NULL LIMIT 1'
+        );
+        $eligible->execute(['user'=>$userId,'email'=>$email]);
+        if ($eligible->fetchColumn()===false) return false;
+        $claim=$this->pdo->prepare(
+            'UPDATE email_verification_challenges SET claimed_at=UTC_TIMESTAMP()
+             WHERE user_id=:user AND email_address=:email AND purpose="guardian_break_glass"
+               AND superseded_at IS NULL AND claimed_at IS NULL AND verified_at IS NOT NULL
+               AND verified_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE)'
+        );
+        $claim->execute(['user'=>$userId,'email'=>$email]);
+        return $claim->rowCount()===1;
     }
 
     public function bothAdminAddressesVerified(string $userId, string $primaryEmail, string $recoveryEmail): bool
