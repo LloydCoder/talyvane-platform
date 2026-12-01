@@ -384,7 +384,7 @@ try {
   await page.goto(baseUrl + '/portal/calendar', { waitUntil: 'networkidle' });
   assert.equal(new URL(page.url()).pathname, '/portal/login', 'Companion sessions cannot open the client calendar.');
 
-  console.log('PASS: Native PHP one-ZIP extraction, private key, HTTPS installer, live MySQL migrations, authenticated SMTP, dual-email verification, browser-only credential handoff, lock/cleanup, first-login password replacement and MFA enrollment; client and companion registration, email verification, login, role-isolated private calendar pages and no-store iCalendar exports.');
+  console.log('PASS: Native PHP one-ZIP extraction, private key, HTTPS installer, live MySQL migrations, authenticated SMTP, dual-email verification, browser-only credential handoff, lock/cleanup, initial Super Admin dual-email password recovery, forced MFA enrollment; client and companion registration, email verification, login, role-isolated private calendar pages and no-store iCalendar exports.');
 } finally {
   await context.close();
   await browser.close();
