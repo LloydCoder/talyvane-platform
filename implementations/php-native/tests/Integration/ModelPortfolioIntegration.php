@@ -682,10 +682,25 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert($wrongApplicationRejected,'applicant cannot withdraw a licence belonging to another application');
     $applicantApplicationForWithdrawal=$rights->portalApplicationIdForConsentWithdrawal((string)$portalRightsId);
     $licences->withdrawConsentByApplicant($applicantApplicationForWithdrawal,$licenceId,bin2hex(random_bytes(16)));
-    $revoked=$pdo->prepare('SELECT status,revocation_reason FROM model_image_licences WHERE id=:id');$revoked->execute(['id'=>$licenceId]);$revokedRow=$revoked->fetch(PDO::FETCH_ASSOC);
+    $revoked=$pdo->prepare('SELECT status,revocation_reason,applicant_consent_decision FROM model_image_licences WHERE id=:id');$revoked->execute(['id'=>$licenceId]);$revokedRow=$revoked->fetch(PDO::FETCH_ASSOC);
     $grant->execute(['id'=>$draftRow['consent_grant_id']]);
     $assert(is_array($revokedRow) && $revokedRow['status']==='revoked' && $revokedRow['revocation_reason']!=='Model applicant withdrew consent for this specific image usage.','applicant consent-withdrawal reason is encrypted at rest');
+    $assert(is_array($revokedRow) && $revokedRow['applicant_consent_decision']==='withdrawn',
+        'applicant-originated consent withdrawal is distinguished from agency revocation');
     $assert((int)$grant->fetchColumn()===0,'revocation withdraws model consent even when new licences are disabled');
+    $pdo->prepare('UPDATE deployment_settings SET setting_json=:settings,version=version+1,updated_by=:actor,updated_at=UTC_TIMESTAMP() WHERE setting_key="model_agency.image_licence"')
+        ->execute(['settings'=>json_encode(['enabled'=>true,'policy_approved'=>true,'policy_version'=>'image-licence-policy-test-v1'],JSON_THROW_ON_ERROR),'actor'=>$adminId]);
+    try {
+        $nextStart=(new DateTimeImmutable($licenceTerms['ends_on'],new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+        $nextEnd=(new DateTimeImmutable($nextStart,new DateTimeZone('UTC')))->modify('+13 days')->format('Y-m-d');
+        $licences->createRenewalDraft($admin,$licenceId,$nextStart,$nextEnd,
+            'Attempt to renew after model withdrew the exact usage consent.',bin2hex(random_bytes(16)));
+        $assert(false,'agency cannot renew a specific licence after applicant consent withdrawal');
+    } catch(DomainException) {
+        $assert(true,'agency cannot renew a specific licence after applicant consent withdrawal');
+    }
+    $pdo->prepare('UPDATE deployment_settings SET setting_json=:settings,version=version+1,updated_by=:actor,updated_at=UTC_TIMESTAMP() WHERE setting_key="model_agency.image_licence"')
+        ->execute(['settings'=>json_encode(['enabled'=>false,'policy_approved'=>false,'policy_version'=>''],JSON_THROW_ON_ERROR),'actor'=>$adminId]);
     $submissionState=$pdo->prepare('SELECT status,invalidation_reason FROM model_casting_submissions WHERE id=:id');$submissionState->execute(['id'=>$submissionId]);$submissionStateRow=$submissionState->fetch(PDO::FETCH_ASSOC);
     $assert(is_array($submissionStateRow) && $submissionStateRow['status']==='invalidated' && $submissionStateRow['invalidation_reason']!=='Underlying image licence was revoked or expired.','licence revocation invalidates selected casting submissions and encrypts the reason');
 
