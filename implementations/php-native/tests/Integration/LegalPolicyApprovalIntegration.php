@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-use Talyvane\\Application\\Content\\ContentManagementService;
-use Talyvane\\Infrastructure\\Audit\\AuditLogger;
-use Talyvane\\Security\\Principal;
+use Talyvane\Application\Content\ContentManagementService;
+use Talyvane\Infrastructure\Audit\AuditLogger;
+use Talyvane\Security\Principal;
 
 function runLegalPolicyApprovalIntegration(PDO $pdo): int
 {
