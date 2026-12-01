@@ -40,7 +40,7 @@ final class InitialSuperAdminPasswordRecoveryService
                AND LOWER(u.email)<>LOWER(r.recovery_email)
                AND r.offline_recovery_key_hash<>"" AND r.recovery_version>0
                AND NOT EXISTS (
-                 SELECT 1 FROM admin_mfa_credentials m WHERE m.user_id=u.id AND m.enabled_at IS NOT NULL
+                 SELECT 1 FROM admin_mfa_credentials m WHERE m.user_id=u.id
                )
                AND NOT EXISTS (
                  SELECT 1 FROM users other WHERE LOWER(other.email)=LOWER(r.recovery_email) AND other.id<>u.id
@@ -91,7 +91,7 @@ final class InitialSuperAdminPasswordRecoveryService
             $user=$lockedUserQuery->fetch();
             $roleQuery=$this->pdo->prepare('SELECT 1 FROM user_roles WHERE user_id=:user AND role_key="super_admin" LIMIT 1');
             $roleQuery->execute(['user'=>$userId]);
-            $mfaQuery=$this->pdo->prepare('SELECT 1 FROM admin_mfa_credentials WHERE user_id=:user AND enabled_at IS NOT NULL LIMIT 1');
+            $mfaQuery=$this->pdo->prepare('SELECT 1 FROM admin_mfa_credentials WHERE user_id=:user LIMIT 1');
             $mfaQuery->execute(['user'=>$userId]);
             $otherAccount=$this->pdo->prepare('SELECT 1 FROM users WHERE LOWER(email)=:email AND id<>:user LIMIT 1');
             $otherAccount->execute(['email'=>$recoveryEmail,'user'=>$userId]);
