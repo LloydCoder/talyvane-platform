@@ -84,11 +84,12 @@ function runPublicVisitorIdentityBoundaryIntegration(PDO $pdo): int
     $newUserId=$registration->register(
         'explicit-client@example.test','Explicit-Client-Password-934!','client','203.0.113.23',bin2hex(random_bytes(16))
     );
-    $newUser=$pdo->prepare('SELECT status FROM users WHERE id=:id');
+    $newUser=$pdo->prepare('SELECT status,email_verified_at FROM users WHERE id=:id');
     $newUser->execute(['id'=>$newUserId]);
+    $newUserRow=$newUser->fetch();
     $role=$pdo->prepare('SELECT role_key FROM user_roles WHERE user_id=:id');
     $role->execute(['id'=>$newUserId]);
-    $assert(is_array($newUser->fetch())&&$newUser->fetchColumn()===false,
+    $assert(is_array($newUserRow)&&$newUserRow['status']==='pending'&&$newUserRow['email_verified_at']===null,
         'explicit registration persists a separate pending account identity');
     $assert($role->fetchColumn()==='client'&&count($mailer->messages)===1&&
         $mailer->messages[0]['recipient']==='explicit-client@example.test',
