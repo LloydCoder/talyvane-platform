@@ -141,7 +141,7 @@ final class ContentManagementService
                 $currentLegalPolicy=self::legalPolicyKeyForSlug((string)$current['slug']);
                 $targetLegalPolicy=self::legalPolicyKeyForSlug($slug);
                 if (($currentLegalPolicy!==null || $targetLegalPolicy!==null) && $current['slug']!==$slug) {
-                    throw new \\DomainException('Reserved legal policy page slugs cannot be changed after page creation.');
+                    throw new \DomainException('Reserved legal policy page slugs cannot be changed after page creation.');
                 }
                 $id = $pageId;
                 $version = (int) $current['version'] + 1;
