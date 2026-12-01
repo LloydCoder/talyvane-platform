@@ -278,6 +278,13 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert($sameRenewal===$renewalId &&
         (int)$pdo->query('SELECT COUNT(*) FROM model_image_licences WHERE renewal_request_fingerprint='. $pdo->quote(hash('sha256',$renewalRequestId)))->fetchColumn()===1,
         'replaying the same renewal request returns the original draft without creating a duplicate');
+    try {
+        $differentEnd=(new DateTimeImmutable($renewalEnd,new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+        $licences->createRenewalDraft($admin,$licenceId,$renewalStart,$differentEnd,$renewalReason,$renewalRequestId);
+        $assert(false,'a renewal request identifier cannot be replayed with altered terms');
+    } catch(DomainException) {
+        $assert(true,'a renewal request identifier cannot be replayed with altered terms');
+    }
     $licences->offerForApplicantConsent($admin,$renewalId,'private/model-licences/renewal-execution-evidence-0001',bin2hex(random_bytes(16)));
     $renewalPortal=array_values(array_filter($licences->applicantPortalLicences($applicationId),static fn(array $item):bool=>$item['id']===$renewalId));
     $assert(is_array($renewalPortal[0]??null) && $renewalPortal[0]['status']==='awaiting_model_consent' &&
