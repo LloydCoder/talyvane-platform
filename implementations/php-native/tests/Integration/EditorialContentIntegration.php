@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Talyvane\Application\Content\EditorialContentService;
+use Talyvane\Application\Globalization\PublicLocaleService;
 use Talyvane\Infrastructure\Audit\AuditLogger;
 use Talyvane\Security\Principal;
 
@@ -160,6 +161,18 @@ function runEditorialContentIntegration(PDO $pdo): int
     } catch (InvalidArgumentException) {
         $assert(true,'malformed BCP 47 locale tags cannot be stored');
     }
+
+
+    $publicLocales=new PublicLocaleService($pdo);
+    $availableLocales=$publicLocales->availableLocales();
+    $assert($publicLocales->defaultLocale()==='en' && in_array('zh-Hant-TW',$availableLocales,true),
+        'public locale catalog combines the deployment default with currently published locale content');
+    $assert($publicLocales->resolve(null,'zh-Hant-TW, en;q=0.5')==='zh-Hant-TW' &&
+        $publicLocales->resolve('fr-FR','en')==='fr-FR',
+        'explicit localized routes take precedence while root routes negotiate Accept-Language');
+    $assert($publicLocales->fallbackLocales('zh-Hant-TW')===['zh-Hant-TW','zh-Hant','zh','en'] &&
+        $publicLocales->localizedPath('/pages/privacy','zh-Hant-TW')==='/l/zh-hant-tw/pages/privacy',
+        'public locale context exposes deterministic fallback and stable lowercase URL prefixes');
 
     return $assertions;
 }
