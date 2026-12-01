@@ -28,7 +28,10 @@ final class AdminAuthController
     public function loginForm(Request $request): Response
     {
         SessionManager::start();
-        return $this->page('login');
+        $status=($request->query['recovered']??null)==='1'
+            ?'The initial password has been reset. Sign in with the new password to enrol administrator MFA.'
+            :'';
+        return $this->page('login',['status'=>$status]);
     }
 
     public function login(Request $request): Response
@@ -232,6 +235,7 @@ final class AdminAuthController
             'brandName'=>$this->content->publicBrand()['brand_name'],
             'csrf'=>Csrf::issue(),
             'error'=>'',
+            'status'=>'',
             'email'=>'',
             'secret'=>'',
             'recoveryCodes'=>[],
