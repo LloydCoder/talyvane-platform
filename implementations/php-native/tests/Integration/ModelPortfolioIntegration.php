@@ -688,6 +688,12 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert(is_array($revokedRow) && $revokedRow['applicant_consent_decision']==='withdrawn',
         'applicant-originated consent withdrawal is distinguished from agency revocation');
     $assert((int)$grant->fetchColumn()===0,'revocation withdraws model consent even when new licences are disabled');
+    $renewalAfterWithdrawal=$pdo->prepare('SELECT status,applicant_consent_decision FROM model_image_licences WHERE id=:id');
+    $renewalAfterWithdrawal->execute(['id'=>$renewalId]);$renewalAfterWithdrawalRow=$renewalAfterWithdrawal->fetch(PDO::FETCH_ASSOC);
+    $renewalGrant->execute(['id'=>$renewalRow['consent_grant_id']]);
+    $assert(is_array($renewalAfterWithdrawalRow) && $renewalAfterWithdrawalRow['status']==='revoked' &&
+        $renewalAfterWithdrawalRow['applicant_consent_decision']==='withdrawn' && (int)$renewalGrant->fetchColumn()===0,
+        'withdrawing prior usage consent cancels every pending renewal offer and revokes its ungranted consent record');
     $pdo->prepare('UPDATE deployment_settings SET setting_json=:settings,version=version+1,updated_by=:actor,updated_at=UTC_TIMESTAMP() WHERE setting_key="model_agency.image_licence"')
         ->execute(['settings'=>json_encode(['enabled'=>true,'policy_approved'=>true,'policy_version'=>'image-licence-policy-test-v1'],JSON_THROW_ON_ERROR),'actor'=>$adminId]);
     try {
