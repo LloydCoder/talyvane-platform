@@ -179,9 +179,9 @@ final class Bootstrap
         }
 
         $discovery = new DiscoveryService($pdo);
-        $sitemap = new PublicSitemapService($pdo,$discovery,(string) ($config['app_url'] ?? ''));
-        $editorialContent = new EditorialContentService($pdo,$audit);
         $publicLocales = new PublicLocaleService($pdo);
+        $sitemap = new PublicSitemapService($pdo,$discovery,(string) ($config['app_url'] ?? ''),$publicLocales);
+        $editorialContent = new EditorialContentService($pdo,$audit);
         $public = new PublicSiteController($pdo,$views,$sitemap,$editorialContent,$publicLocales);
         $contentManagement = new ContentManagementService($pdo, $audit);
         $brandName = (string) ($contentManagement->publicBrand()['brand_name'] ?? 'Talyvane');
