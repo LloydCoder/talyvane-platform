@@ -660,7 +660,7 @@ final class SuperAdminRecoveryService
                 )->execute(['user'=>$guardian['id']]);
             }
             $this->pdo->prepare(
-                'UPDATE users SET password_hash=:password,first_login_required=1,admin_session_version=:version,
+                'UPDATE users SET password_hash=:password,first_login_required=0,admin_session_version=:version,
                  remember_token_hash=NULL,updated_at=UTC_TIMESTAMP() WHERE id=:id'
             )->execute(['password'=>$passwordHash,'version'=>$sessionAfter,'id'=>$userId]);
             $this->pdo->prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=:user')->execute(['user'=>$userId]);
