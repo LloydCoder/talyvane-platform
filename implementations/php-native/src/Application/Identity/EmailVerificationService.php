@@ -51,7 +51,7 @@ final class EmailVerificationService
             $expectedEmail=$purpose==='admin_initial_primary'?'u.email':'r.recovery_email';
             $eligibility=$this->pdo->prepare(
                 'SELECT 1 FROM users u
-                 INNER JOIN user_roles role ON role.user_id=u.id AND role.role_key="super_admin"
+                 INNER JOIN user_roles ur ON ur.user_id=u.id AND ur.role_key="super_admin"
                  INNER JOIN super_admin_recovery r ON r.singleton_id=1 AND r.super_admin_user_id=u.id
                  WHERE u.id=:user AND LOWER('.$expectedEmail.')=:email
                    AND u.status="active" AND u.email_verified_at IS NOT NULL AND u.first_login_required=1
