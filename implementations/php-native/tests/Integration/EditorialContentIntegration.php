@@ -181,7 +181,7 @@ function runEditorialContentIntegration(PDO $pdo): int
 
 
     $views=new ViewRenderer(dirname(__DIR__,2).'/views');
-    $sitemap=new PublicSitemapService($pdo,new DiscoveryService($pdo),'https://example.test');
+    $sitemap=new PublicSitemapService($pdo,new DiscoveryService($pdo),'https://example.test',$publicLocales);
     $publicController=new PublicSiteController($pdo,$views,$sitemap,$service,$publicLocales);
     $localizedPageResponse=$publicController->page(
         new Request('GET','/l/zh-hant-tw/pages/welcome',['accept-language'=>'en']),
