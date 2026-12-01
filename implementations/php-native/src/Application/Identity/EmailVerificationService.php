@@ -59,7 +59,7 @@ final class EmailVerificationService
                    AND r.offline_recovery_key_hash<>"" AND r.recovery_version>0
                    AND NOT EXISTS (
                      SELECT 1 FROM admin_mfa_credentials m
-                     WHERE m.user_id=u.id AND m.enabled_at IS NOT NULL
+                     WHERE m.user_id=u.id
                    )
                    AND NOT EXISTS (
                      SELECT 1 FROM users other
