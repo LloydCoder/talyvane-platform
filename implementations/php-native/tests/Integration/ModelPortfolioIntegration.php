@@ -297,8 +297,6 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert(is_array($renewalNoticeRow) && $renewalNoticeRow['status']==='pending' &&
         str_starts_with((string)$renewalNoticeRow['idempotency_key'],'model-licence-consent-offer:'),
         'renewal queues its own idempotent encrypted applicant-consent notice');
-    $pdo->prepare('UPDATE communication_outbox SET status="delivered",delivered_at=UTC_TIMESTAMP() WHERE id=:id')
-        ->execute(['id'=>$renewalNoticeRow['id']]);
 
     try {
         $licences->createDraft($admin,$licensedAsset['id'],$agreementId,$licenceTerms,bin2hex(random_bytes(16)));
@@ -703,6 +701,11 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert(is_array($renewalAfterWithdrawalRow) && $renewalAfterWithdrawalRow['status']==='revoked' &&
         $renewalAfterWithdrawalRow['applicant_consent_decision']==='withdrawn' && (int)$renewalGrant->fetchColumn()===0,
         'withdrawing prior usage consent cancels every pending renewal offer and revokes its ungranted consent record');
+    $renewalNoticeState=$pdo->prepare('SELECT status,last_error_code FROM communication_outbox WHERE id=:id');
+    $renewalNoticeState->execute(['id'=>$renewalNoticeRow['id']]);$renewalNoticeStateRow=$renewalNoticeState->fetch(PDO::FETCH_ASSOC);
+    $assert(is_array($renewalNoticeStateRow) && $renewalNoticeStateRow['status']==='cancelled' &&
+        $renewalNoticeStateRow['last_error_code']==='applicant_consent_withdrawn',
+        'withdrawal cancels undelivered renewal notices so a stale consent offer is never sent');
     $pdo->prepare('UPDATE deployment_settings SET setting_json=:settings,version=version+1,updated_by=:actor,updated_at=UTC_TIMESTAMP() WHERE setting_key="model_agency.image_licence"')
         ->execute(['settings'=>json_encode(['enabled'=>true,'policy_approved'=>true,'policy_version'=>'image-licence-policy-test-v1'],JSON_THROW_ON_ERROR),'actor'=>$adminId]);
     try {
