@@ -11,7 +11,7 @@ use Talyvane\Installer\SetupKey;
 
 final class EmailVerificationService
 {
-    private const PURPOSES = ['account_primary','account_recovery','admin_primary','admin_recovery','privacy_rights','guardian_break_glass'];
+    private const PURPOSES = ['account_primary','account_recovery','admin_primary','admin_recovery','privacy_rights','guardian_break_glass','admin_initial_primary','admin_initial_recovery'];
 
     public function __construct(
         private PDO $pdo,
@@ -46,6 +46,31 @@ final class EmailVerificationService
         }
         if ($purpose === 'admin_recovery' && hash_equals($primary, $email)) {
             throw new \DomainException('Super Admin recovery email must be distinct from the primary address.');
+        }
+        if ($purpose === 'admin_initial_primary' || $purpose === 'admin_initial_recovery') {
+            $expectedEmail=$purpose==='admin_initial_primary'?'u.email':'r.recovery_email';
+            $eligibility=$this->pdo->prepare(
+                'SELECT 1 FROM users u
+                 INNER JOIN user_roles ur ON ur.user_id=u.id AND ur.role_key="super_admin"
+                 INNER JOIN super_admin_recovery r ON r.singleton_id=1 AND r.super_admin_user_id=u.id
+                 WHERE u.id=:user AND LOWER('.$expectedEmail.')=:email
+                   AND u.status="active" AND u.email_verified_at IS NOT NULL AND u.first_login_required=1
+                   AND LOWER(u.email)<>LOWER(r.recovery_email)
+                   AND r.offline_recovery_key_hash<>"" AND r.recovery_version>0
+                   AND NOT EXISTS (
+                     SELECT 1 FROM admin_mfa_credentials m
+                     WHERE m.user_id=u.id
+                   )
+                   AND NOT EXISTS (
+                     SELECT 1 FROM users other
+                     WHERE LOWER(other.email)=LOWER(r.recovery_email) AND other.id<>u.id
+                   )
+                 LIMIT 1'
+            );
+            $eligibility->execute(['user'=>$userId,'email'=>$email]);
+            if ($eligibility->fetchColumn()===false) {
+                throw new \DomainException('Initial Super Admin password recovery is not available for this account.');
+            }
         }
         if ($purpose === 'guardian_break_glass') {
             $guardian=$this->pdo->prepare(
@@ -180,6 +205,25 @@ final class EmailVerificationService
             }
             throw $error;
         }
+    }
+
+    public function claimInitialPasswordRecoveryAddresses(
+        string $userId,string $primaryEmail,string $recoveryEmail
+    ): bool {
+        $primaryEmail=strtolower(trim($primaryEmail));
+        $recoveryEmail=strtolower(trim($recoveryEmail));
+        if (!filter_var($primaryEmail,FILTER_VALIDATE_EMAIL)||!filter_var($recoveryEmail,FILTER_VALIDATE_EMAIL)||
+            hash_equals($primaryEmail,$recoveryEmail)) return false;
+        $claim=$this->pdo->prepare(
+            'UPDATE email_verification_challenges SET claimed_at=UTC_TIMESTAMP()
+             WHERE user_id=:user AND email_address=:email AND purpose=:purpose
+               AND superseded_at IS NULL AND claimed_at IS NULL AND verified_at IS NOT NULL
+               AND verified_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE)'
+        );
+        $claim->execute(['user'=>$userId,'email'=>$primaryEmail,'purpose'=>'admin_initial_primary']);
+        if ($claim->rowCount()!==1) return false;
+        $claim->execute(['user'=>$userId,'email'=>$recoveryEmail,'purpose'=>'admin_initial_recovery']);
+        return $claim->rowCount()===1;
     }
 
     public function guardianEmailVerified(string $userId,string $email): bool

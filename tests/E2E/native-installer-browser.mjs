@@ -34,7 +34,7 @@ async function messagesFor(address) {
   return details;
 }
 
-async function waitForCode(address, digits = 6, subject = null, reference = null) {
+async function waitForCode(address, digits = 6, subject = null, reference = null, excludeCodes = []) {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     for (const message of await messagesFor(address)) {
       if (subject && (message.Subject ?? message.subject) !== subject) continue;
@@ -42,7 +42,7 @@ async function waitForCode(address, digits = 6, subject = null, reference = null
       if (reference && !body.includes(reference)) continue;
       const labeled = body.match(new RegExp('(?:one-time\\s+)?verification code\\s*:\\s*([0-9]{' + digits + '})', 'i'));
       const match = labeled ?? body.match(new RegExp('\\b([0-9]{' + digits + '})\\b'));
-      if (match) return match[1];
+      if (match && !excludeCodes.includes(match[1])) return match[1];
     }
     await sleep(400);
   }
@@ -197,16 +197,35 @@ try {
   assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex,nofollow',
     'The model application intake remains explicitly non-indexable.');
 
-  await page.goto(`${baseUrl}/admin/login`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/admin/first-login/recover`, { waitUntil: 'networkidle' });
+  await page.locator('[name="email"]').fill('unknown@talyvane-native-e2e.example');
+  await page.locator('[name="recovery_email"]').fill('not-registered@talyvane-native-e2e.example');
+  await page.getByRole('button', { name: /Send verification codes/i }).click();
+  await page.waitForURL('**/admin/first-login/recover/verify');
+  assert.match(await page.locator('body').innerText(), /If both addresses match the designated Super Admin record, verification codes have been sent to both/i,
+    'Initial password recovery uses the same generic response for ineligible accounts.');
+  await page.getByRole('link', { name: /Start again and request new codes/i }).click();
+  await page.waitForURL('**/admin/first-login/recover');
   await page.locator('[name="email"]').fill(adminEmail);
-  await page.locator('[name="password"]').fill(initialPassword);
+  await page.locator('[name="recovery_email"]').fill(recoveryEmail);
+  await page.getByRole('button', { name: /Send verification codes/i }).click();
+  await page.waitForURL('**/admin/first-login/recover/verify');
+  const [initialPrimaryCode, initialRecoveryCode] = await Promise.all([
+    waitForCode(adminEmail, 6, 'Your Talyvane verification code', null, [primaryCode]),
+    waitForCode(recoveryEmail, 6, 'Your Talyvane verification code', null, [recoveryCode]),
+  ]);
+  const recoveredPassword = 'Native-E2E-Recovered-Initial-Password-2026!';
+  await page.locator('[name="primary_code"]').fill(initialPrimaryCode);
+  await page.locator('[name="recovery_code"]').fill(initialRecoveryCode);
+  await page.locator('[name="password"]').fill(recoveredPassword);
+  await page.locator('[name="confirm_password"]').fill(recoveredPassword);
+  await Promise.all([
+    page.waitForURL((url) => url.pathname === '/admin/login' && url.searchParams.get('recovered') === '1'),
+    page.getByRole('button', { name: /Recover initial password/i }).click(),
+  ]);
+  await page.locator('[name="email"]').fill(adminEmail);
+  await page.locator('[name="password"]').fill(recoveredPassword);
   await page.getByRole('button', { name: /Continue securely/i }).click();
-  await page.waitForURL('**/admin/first-login');
-  const newPassword = 'Native-E2E-First-Login-2026!';
-  await page.locator('[name="current_password"]').fill(initialPassword);
-  await page.locator('[name="new_password"]').fill(newPassword);
-  await page.locator('[name="confirm_password"]').fill(newPassword);
-  await page.getByRole('button', { name: /Replace initial password/i }).click();
   await page.waitForURL('**/admin/mfa/setup');
   const secret = (await page.locator('.code').innerText()).trim();
   assert.match(secret, /^[A-Z2-7]{32}$/);
@@ -365,7 +384,7 @@ try {
   await page.goto(baseUrl + '/portal/calendar', { waitUntil: 'networkidle' });
   assert.equal(new URL(page.url()).pathname, '/portal/login', 'Companion sessions cannot open the client calendar.');
 
-  console.log('PASS: Native PHP one-ZIP extraction, private key, HTTPS installer, live MySQL migrations, authenticated SMTP, dual-email verification, browser-only credential handoff, lock/cleanup, first-login password replacement and MFA enrollment; client and companion registration, email verification, login, role-isolated private calendar pages and no-store iCalendar exports.');
+  console.log('PASS: Native PHP one-ZIP extraction, private key, HTTPS installer, live MySQL migrations, authenticated SMTP, dual-email verification, browser-only credential handoff, lock/cleanup, initial Super Admin dual-email password recovery, forced MFA enrollment; client and companion registration, email verification, login, role-isolated private calendar pages and no-store iCalendar exports.');
 } finally {
   await context.close();
   await browser.close();
