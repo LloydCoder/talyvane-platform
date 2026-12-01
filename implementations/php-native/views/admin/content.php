@@ -95,6 +95,33 @@ $action = $id === '' ? '/admin/content' : '/admin/content/' . rawurlencode($id);
         Public readers are viewing version <?= $escape($publishedVersion) ?>.
       <?php endif; ?>
     </div>
+    <?php
+      $legalPolicyKey = is_string($legalPolicyKey ?? null) ? $legalPolicyKey : null;
+      $legalApproval = is_array($legalApproval ?? null) ? $legalApproval : null;
+    ?>
+    <?php if ($legalPolicyKey !== null): ?>
+    <div class="notice">
+      <?php if ($legalApproval !== null): ?>
+        Independent review recorded for this exact version by <?= $escape($legalApproval['reviewer_user_id'] ?? 'authorised reviewer') ?>.
+        Evidence reference: <?= $escape($legalApproval['evidence_reference'] ?? '') ?>.
+        Approved at <?= $escape($legalApproval['approved_at'] ?? '') ?>.
+      <?php else: ?>
+        This is a legal/policy page. Publication is blocked until a different Owner or Super Admin records independent review for the exact current version. The evidence reference should point to the external legal/compliance review record; this platform does not validate legal advice or reviewer credentials.
+      <?php endif; ?>
+    </div>
+    <?php if ($legalApproval === null): ?>
+    <form method="post" action="<?= $escape('/admin/content/' . rawurlencode($id) . '/legal-review') ?>" class="actions">
+      <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
+      <input type="hidden" name="page_version" value="<?= $escape($currentVersion) ?>">
+      <input type="hidden" name="policy_key" value="<?= $escape($legalPolicyKey) ?>">
+      <label for="legal_evidence_reference">External legal review evidence reference</label>
+      <input id="legal_evidence_reference" name="evidence_reference" minlength="8" maxlength="200" required placeholder="External counsel review ID or document reference">
+      <label for="legal_review_reason">Independent review reason</label>
+      <input id="legal_review_reason" name="reason" minlength="20" maxlength="500" required placeholder="Summarise what was reviewed and the approval basis">
+      <button class="button secondary" type="submit">Record independent review</button>
+    </form>
+    <?php endif; ?>
+    <?php endif; ?>
     <?php if ($needsPublish): ?>
     <form method="post" action="<?= $escape('/admin/content/' . rawurlencode($id) . '/publish') ?>" class="actions">
       <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
