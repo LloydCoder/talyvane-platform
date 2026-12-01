@@ -197,6 +197,21 @@ function runEditorialContentIntegration(PDO $pdo): int
         str_contains($localizedPageResponse->body,'https://example.test/l/zh-hant-tw/pages/welcome') &&
         ($localizedPageResponse->headers['content-language']??null)==='zh-Hant-TW',
         'localized CMS routes render the selected language, canonical URL and Content-Language metadata');
+    $fallbackPageResponse=$publicController->page(
+        new Request('GET','/l/fr-fr/pages/privacy',['accept-language'=>'fr-FR']),
+        ['locale'=>'fr-fr','slug'=>'privacy']
+    );
+    $assert($fallbackPageResponse->status===200 &&
+        str_contains($fallbackPageResponse->body,'<html lang="en">') &&
+        str_contains($fallbackPageResponse->body,'https://example.test/pages/privacy') &&
+        ($fallbackPageResponse->headers['content-language']??null)==='en',
+        'localized CMS pages fall back to the deployment default and canonicalize to the actual published language');
+    $invalidLocaleResponse=$publicController->page(
+        new Request('GET','/l/en--US/pages/privacy'),
+        ['locale'=>'en--US','slug'=>'privacy']
+    );
+    $assert($invalidLocaleResponse->status===404,'malformed locale path segments are rejected');
+
     $negotiatedFaqResponse=$publicController->faqs(new Request('GET','/faqs',['accept-language'=>'zh-Hant-TW, en;q=0.5']));
     $assert($negotiatedFaqResponse->status===200 &&
         str_contains($negotiatedFaqResponse->body,'<html lang="zh-Hant-TW">') &&
