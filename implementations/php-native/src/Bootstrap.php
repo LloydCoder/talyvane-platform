@@ -38,6 +38,7 @@ use Talyvane\Application\Content\ContentManagementService;
 use Talyvane\Application\Content\EditorialContentService;
 use Talyvane\Application\Discovery\DiscoveryService;
 use Talyvane\Application\SEO\PublicSitemapService;
+use Talyvane\Application\Globalization\PublicLocaleService;
 use Talyvane\Application\Media\ProfileMediaService;
 use Talyvane\Application\ModelAgency\ModelAgencyApplicationService;
 use Talyvane\Application\ModelAgency\ClientModelAgencyDistributionService;
@@ -180,7 +181,8 @@ final class Bootstrap
         $discovery = new DiscoveryService($pdo);
         $sitemap = new PublicSitemapService($pdo,$discovery,(string) ($config['app_url'] ?? ''));
         $editorialContent = new EditorialContentService($pdo,$audit);
-        $public = new PublicSiteController($pdo,$views,$sitemap,$editorialContent);
+        $publicLocales = new PublicLocaleService($pdo);
+        $public = new PublicSiteController($pdo,$views,$sitemap,$editorialContent,$publicLocales);
         $contentManagement = new ContentManagementService($pdo, $audit);
         $brandName = (string) ($contentManagement->publicBrand()['brand_name'] ?? 'Talyvane');
         $membershipEligibility = static function(string $dependency) use ($pdo,$brandName): bool {
@@ -205,7 +207,7 @@ final class Bootstrap
         $publicRoot = (string) ($config['paths']['document_root'] ?? ($_SERVER['DOCUMENT_ROOT'] ?? ''));
         $mediaStorage = new PrivateMediaStorage((string) ($config['paths']['storage'] ?? ''),$publicRoot);
         $profileMedia = new ProfileMediaService($pdo,$mediaStorage,$discovery,$audit,$membershipEntitlements);
-        $publicDiscovery = new PublicDiscoveryController($discovery,$views,$authentication,$sitemap,$editorialContent);
+        $publicDiscovery = new PublicDiscoveryController($discovery,$views,$authentication,$sitemap,$editorialContent,$publicLocales);
         $adminAuth = new AdminAuthController($authentication, $passwords, $contentManagement, $views);
         $adminInitialRecovery = new \Talyvane\Http\AdminInitialPasswordRecoveryController($initialAdminRecovery,$views,$brandName);
         $adminAudit = new AdminAuditController($authentication, new AuditQueryService($pdo), $views, (string) ($contentManagement->publicBrand()['brand_name'] ?? 'Talyvane'));
@@ -292,6 +294,9 @@ final class Bootstrap
 
         $router->add('GET', '/', static fn(Request $request): Response => $public->home($request));
         $router->add('GET', '/faqs', static fn(Request $request): Response => $public->faqs($request));
+        $router->add('GET', '/l/{locale}', static fn(Request $request,array $params): Response => $public->home($request,$params));
+        $router->add('GET', '/l/{locale}/faqs', static fn(Request $request,array $params): Response => $public->faqs($request,$params));
+        $router->add('GET', '/l/{locale}/pages/{slug}', static fn(Request $request,array $params): Response => $public->page($request,$params));
         $router->add('GET', '/sitemap.xml', static fn(Request $request): Response => $public->sitemap($request));
         $router->add('GET', '/contact', static fn(Request $request): Response => $publicEnquiries->create($request));
         $router->add('POST', '/enquiries', static fn(Request $request): Response => $publicEnquiries->store($request));
