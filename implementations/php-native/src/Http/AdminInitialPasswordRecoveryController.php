@@ -37,7 +37,7 @@ final class AdminInitialPasswordRecoveryController
 
         try {
             $userId=$this->recovery?->begin($primaryEmail,$recoveryEmail,$request->ipAddress);
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             $userId=null;
         }
         $_SESSION['_admin_initial_password_recovery']=[
