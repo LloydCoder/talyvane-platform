@@ -603,6 +603,7 @@ final class SuperAdminRecoveryService
             if (!is_array($admin)||$admin['status']!=='active'||$admin['email_verified_at']===null) {
                 throw new SuperAdminRecoveryRejected();
             }
+            $this->pdo->query('SELECT slot FROM super_admin_recovery_guardians ORDER BY slot FOR UPDATE')->fetchAll();
             $assignments=$this->configuredBreakGlassGuardians();
             if (count($assignments)!==2 || $assignments[0]['slot']!==1 || $assignments[1]['slot']!==2 ||
                 [$assignments[0]['user_id'],$assignments[1]['user_id']]!==$ids) {
@@ -736,6 +737,7 @@ final class SuperAdminRecoveryService
             $step=Totp::verify($secret,$totpCode,time(),(int)$admin['last_accepted_counter']);
             if ($step===null) throw new SuperAdminRecoveryRejected();
 
+            $this->pdo->query('SELECT slot FROM super_admin_recovery_guardians ORDER BY slot FOR UPDATE')->fetchAll();
             $assignments=$this->configuredBreakGlassGuardians();
             if ($assignments===[]) throw new \DomainException('No break-glass guardian assignment is configured.');
             $addresses=[strtolower((string)$admin['email'])];
