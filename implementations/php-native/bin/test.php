@@ -4,6 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 require dirname(__DIR__) . '/tests/Unit/PublicSitemapDocumentTest.php';
 require dirname(__DIR__) . '/tests/Unit/LocaleTagTest.php';
+require dirname(__DIR__) . '/tests/Unit/LocaleNegotiatorTest.php';
 
 use Talyvane\Domain\Money;
 use Talyvane\Application\Destinations\DestinationCoverService;
@@ -1114,5 +1115,6 @@ rmdir($tempRoot);
 
 PublicSitemapDocumentTest::run($assert);
 LocaleTagTest::run($assert);
+LocaleNegotiatorTest::run($assert);
 
 fwrite(STDOUT, sprintf("Native PHP foundation: %d assertions passed.\n", $tests));
