@@ -82,14 +82,14 @@ final class PublicSiteController
             'testimonials'=>$testimonials,
             'navigation'=>$navigation,
             'footerNavigation'=>$footerNavigation,
-            'locale'=>$locale,
+            'locale'=>$canonicalLocale,
             'requestedLocale'=>$locale,
             'localeOptions'=>$this->localeOptions('/'),
             'alternateLinks'=>$this->alternateLinks('/',$this->locales->availableLocales()),
             'requestId'=>$request->requestId,
             'canonicalUrl'=>$this->sitemap->canonicalUrl($this->locales->localizedPath('/',$canonicalLocale)),
         ]);
-        return $this->localizedResponse($html,$locale,!isset($params['locale']));
+        return $this->localizedResponse($html,$canonicalLocale,!isset($params['locale']));
     }
 
     /** Only published CMS pages are resolvable by the public router. @param array<string,string> $params */
