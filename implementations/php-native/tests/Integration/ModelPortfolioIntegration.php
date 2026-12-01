@@ -290,6 +290,15 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert(is_array($renewalPortal[0]??null) && $renewalPortal[0]['status']==='awaiting_model_consent' &&
         $renewalPortal[0]['terms_hash_valid']===true,
         'renewal is offered through a new terms-bound model consent decision and remains inactive');
+    $renewalNotice=$pdo->prepare(
+        'SELECT id,status,idempotency_key FROM communication_outbox WHERE related_type="model_licence" AND related_id=:id'
+    );
+    $renewalNotice->execute(['id'=>$renewalId]);$renewalNoticeRow=$renewalNotice->fetch(PDO::FETCH_ASSOC);
+    $assert(is_array($renewalNoticeRow) && $renewalNoticeRow['status']==='pending' &&
+        str_starts_with((string)$renewalNoticeRow['idempotency_key'],'model-licence-consent-offer:'),
+        'renewal queues its own idempotent encrypted applicant-consent notice');
+    $pdo->prepare('UPDATE communication_outbox SET status="delivered",delivered_at=UTC_TIMESTAMP() WHERE id=:id')
+        ->execute(['id'=>$renewalNoticeRow['id']]);
 
     try {
         $licences->createDraft($admin,$licensedAsset['id'],$agreementId,$licenceTerms,bin2hex(random_bytes(16)));
