@@ -263,6 +263,9 @@ final class PublicSiteController
                 $valid=str_starts_with($target,'/')&&!str_starts_with($target,'//')&&
                     !str_contains($target,'..')&&!str_contains($target,'\\')&&
                     preg_match('/[\r\n\x00-\x1F]/',$target)!==1;
+                if ($valid && in_array($target,['/','/faqs'],true)) {
+                    $target=$this->locales->localizedPath($target,$locale);
+                }
             }
             if ($valid) {
                 $safe[]=[
