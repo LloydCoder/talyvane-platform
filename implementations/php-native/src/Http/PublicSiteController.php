@@ -85,6 +85,7 @@ final class PublicSiteController
             'locale'=>$canonicalLocale,
             'requestedLocale'=>$locale,
             'homeUrl'=>$this->locales->localizedPath('/',$canonicalLocale),
+            'faqsUrl'=>$this->locales->localizedPath('/faqs',$canonicalLocale),
             'localeOptions'=>$this->localeOptions('/'),
             'alternateLinks'=>$this->alternateLinks('/',$this->availableHomeLocales()),
             'requestId'=>$request->requestId,
