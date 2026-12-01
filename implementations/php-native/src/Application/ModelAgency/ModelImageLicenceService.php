@@ -147,6 +147,9 @@ final class ModelImageLicenceService
                 $this->pdo->commit();
                 return (string)$existingRow['id'];
             }
+            if ($prior['applicant_consent_decision']==='withdrawn') {
+                throw new \DomainException('A model-withdrawn image usage cannot be re-offered through an agency renewal. A new request must be initiated by the model.');
+            }
             if (!in_array($prior['status'],['active','expired','revoked'],true)) {
                 throw new \DomainException('Only an active, expired or revoked image licence can be renewed.');
             }
@@ -408,7 +411,7 @@ final class ModelImageLicenceService
             }
             $this->pdo->prepare(
                 'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
-                 revocation_reason=:reason,updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                 revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
             )->execute(['reason'=>$this->encrypt($licenceId,'revocation_reason',$reason),'id'=>$licenceId]);
             $this->pdo->prepare('UPDATE consent_grants SET granted=0,withdrawn_at=UTC_TIMESTAMP() WHERE id=:id AND granted=1')
                 ->execute(['id'=>$licence['consent_grant_id']]);
