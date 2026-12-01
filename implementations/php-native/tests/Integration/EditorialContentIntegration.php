@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Talyvane\Application\Content\EditorialContentService;
 use Talyvane\Application\Globalization\PublicLocaleService;
 use Talyvane\Http\ViewRenderer;
+use Talyvane\Http\Router;
 use Talyvane\Http\Request;
 use Talyvane\Http\PublicSiteController;
 use Talyvane\Application\Discovery\DiscoveryService;
@@ -197,6 +198,16 @@ function runEditorialContentIntegration(PDO $pdo): int
         str_contains($localizedPageResponse->body,'https://example.test/l/zh-hant-tw/pages/welcome') &&
         ($localizedPageResponse->headers['content-language']??null)==='zh-Hant-TW',
         'localized CMS routes render the selected language, canonical URL and Content-Language metadata');
+    $localizedRouter=new Router();
+    $localizedRouter->add('GET','/l/{locale}/pages/{slug}',static fn(Request $request,array $params): \Talyvane\Http\Response =>
+        $publicController->page($request,$params)
+    );
+    $routedPageResponse=$localizedRouter->dispatch(
+        new Request('GET','/l/zh-hant-tw/pages/welcome',['accept-language'=>'en'])
+    );
+    $assert($routedPageResponse->status===200 && str_contains($routedPageResponse->body,'歡迎來到我們的服務。'),
+        'locale-prefixed route parameters reach the localized CMS page handler');
+
     $fallbackPageResponse=$publicController->page(
         new Request('GET','/l/fr-fr/pages/privacy',['accept-language'=>'fr-FR']),
         ['locale'=>'fr-fr','slug'=>'privacy']
