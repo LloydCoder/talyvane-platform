@@ -138,6 +138,11 @@ final class ContentManagementService
                 if (!is_array($current)) {
                     throw new \DomainException('CMS page does not exist.');
                 }
+                $currentLegalPolicy=self::legalPolicyKeyForSlug((string)$current['slug']);
+                $targetLegalPolicy=self::legalPolicyKeyForSlug($slug);
+                if (($currentLegalPolicy!==null || $targetLegalPolicy!==null) && $current['slug']!==$slug) {
+                    throw new \\DomainException('Reserved legal policy page slugs cannot be changed after page creation.');
+                }
                 $id = $pageId;
                 $version = (int) $current['version'] + 1;
                 $before = ['slug'=>$current['slug'],'title'=>$current['title'],'version'=>(int) $current['version'],'published_version'=>$current['published_version'] === null ? null : (int) $current['published_version'],'status'=>$current['status']];
@@ -458,6 +463,18 @@ final class ContentManagementService
         );
         $query->execute(['location'=>$location,'locale'=>$locale]);
         return $query->fetchAll();
+    }
+
+    private static function legalPolicyKeyForSlug(string $slug): ?string
+    {
+        return [
+            'privacy'=>'privacy_notice',
+            'terms'=>'terms_of_service',
+            'model-applicant-privacy'=>'model_applicant_privacy',
+            'model-adult-eligibility'=>'model_adult_eligibility',
+            'safeguarding-policy'=>'safeguarding_policy',
+            'consent-policy'=>'consent_policy',
+        ][$slug]??null;
     }
 
     private function savePageVersion(string $pageId,int $version,string $title,string $content,?string $metaTitle,?string $metaDescription,string $actorId,string $reason): void
