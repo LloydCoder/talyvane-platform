@@ -395,7 +395,7 @@ final class ContentManagementService
                 throw new \DomainException('Navigation page targets must reference a published page in the selected locale.');
             }
         } elseif (!str_starts_with($targetValue,'/') || str_starts_with($targetValue,'//') ||
-            str_contains($targetValue,'..') || str_contains($targetValue,'\') ||
+            str_contains($targetValue,'..') || str_contains($targetValue,'\\') ||
             preg_match('/[\r\n\x00-\x1F]/',$targetValue) === 1) {
             throw new \InvalidArgumentException('Internal navigation targets must be safe root-relative paths.');
         }
