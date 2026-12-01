@@ -85,7 +85,7 @@ final class PublicSiteController
             'locale'=>$canonicalLocale,
             'requestedLocale'=>$locale,
             'localeOptions'=>$this->localeOptions('/'),
-            'alternateLinks'=>$this->alternateLinks('/',$this->locales->availableLocales()),
+            'alternateLinks'=>$this->alternateLinks('/',$this->availableHomeLocales()),
             'requestId'=>$request->requestId,
             'canonicalUrl'=>$this->sitemap->canonicalUrl($this->locales->localizedPath('/',$canonicalLocale)),
         ]);
@@ -297,6 +297,19 @@ final class PublicSiteController
             $links[]=['locale'=>$canonical,'url'=>$this->sitemap->canonicalUrl($this->locales->localizedPath($path,$canonical))];
         }
         return $links;
+    }
+
+    /** @return list<string> */
+    private function availableHomeLocales(): array
+    {
+        return $this->pdo->query(
+            'SELECT locale FROM homepage_sections WHERE status="published"
+             UNION SELECT v.locale FROM testimonials t
+               JOIN testimonial_versions v ON v.testimonial_id=t.id AND v.version=t.published_version
+               WHERE t.status="published" AND t.published_version IS NOT NULL AND TRIM(v.consent_reference)<>""
+             UNION SELECT locale FROM navigation_items WHERE enabled=1
+             ORDER BY locale'
+        )->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** @return list<string> */
