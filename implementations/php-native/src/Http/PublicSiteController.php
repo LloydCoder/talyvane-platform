@@ -302,7 +302,7 @@ final class PublicSiteController
     /** @return list<string> */
     private function availableHomeLocales(): array
     {
-        return $this->pdo->query(
+        $locales=$this->pdo->query(
             'SELECT locale FROM homepage_sections WHERE status="published"
              UNION SELECT v.locale FROM testimonials t
                JOIN testimonial_versions v ON v.testimonial_id=t.id AND v.version=t.published_version
@@ -310,6 +310,8 @@ final class PublicSiteController
              UNION SELECT locale FROM navigation_items WHERE enabled=1
              ORDER BY locale'
         )->fetchAll(PDO::FETCH_COLUMN);
+        $locales[]=$this->locales->defaultLocale();
+        return array_values(array_unique($locales));
     }
 
     /** @return list<string> */
