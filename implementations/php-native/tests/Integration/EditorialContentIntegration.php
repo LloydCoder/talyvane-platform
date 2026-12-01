@@ -183,6 +183,11 @@ function runEditorialContentIntegration(PDO $pdo): int
     $views=new ViewRenderer(dirname(__DIR__,2).'/views');
     $sitemap=new PublicSitemapService($pdo,new DiscoveryService($pdo),'https://example.test',$publicLocales);
     $publicController=new PublicSiteController($pdo,$views,$sitemap,$service,$publicLocales);
+    $localizedSitemap=$sitemap->xml();
+    $assert(str_contains($localizedSitemap,'https://example.test/l/zh-hant-tw') &&
+        str_contains($localizedSitemap,'https://example.test/l/zh-hant-tw/pages/welcome') &&
+        str_contains($localizedSitemap,'https://example.test/l/zh-hant-tw/faqs'),
+        'XML sitemap exposes published localized homepage, CMS page and FAQ routes');
     $localizedPageResponse=$publicController->page(
         new Request('GET','/l/zh-hant-tw/pages/welcome',['accept-language'=>'en']),
         ['locale'=>'zh-hant-tw','slug'=>'welcome']
