@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 /**
+ * Migration 0048 — two-owner recovery governance.
  * Two distinct, immutable Owner guardians for deployment Super Admin break-glass recovery.
  * Assigned Owners cannot be deactivated or stripped of the Owner role until the assignment is cleared.
  */
