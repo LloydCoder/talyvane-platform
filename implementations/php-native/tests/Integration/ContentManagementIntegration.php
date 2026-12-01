@@ -83,5 +83,37 @@ function runContentManagementIntegration(PDO $pdo): int
     } catch (DomainException) {
         $assert(true,'client cannot manage CMS pages');
     }
+
+    $localizedPageId=$service->savePage(
+        $admin,null,'welcome','歡迎','zh-hant-tw','歡迎來到我們的服務。',
+        '歡迎','服務資訊。','Create Traditional Chinese CMS page',bin2hex(random_bytes(16))
+    );
+    $service->publishPage($admin,$localizedPageId,'Publish Traditional Chinese CMS page',bin2hex(random_bytes(16)));
+    $localizedPage=$service->publicPage('welcome','zh-hant-tw');
+    $assert(is_array($localizedPage) && $localizedPage['locale']==='zh-Hant-TW' &&
+        $localizedPage['content']==='歡迎來到我們的服務。',
+        'versioned CMS pages persist canonical BCP 47 locale identifiers');
+    $localizedNavigationId=$service->saveNavigationItem(
+        $admin,null,'header','首頁','page','/pages/welcome','zh-hant-tw',5,true,bin2hex(random_bytes(16))
+    );
+    $localizedNavigation=$service->publicNavigation('header','zh-Hant-TW');
+    $assert($localizedNavigationId!=='' && count($localizedNavigation)===1 &&
+        $localizedNavigation[0]['label']==='首頁',
+        'navigation validates published page targets in canonical script-specific locales');
+
+
+    try {
+        $service->savePage(
+            $admin,$localizedPageId,'welcome','Bienvenue','fr-FR','Bienvenue.',
+            'Bienvenue','Page française.','Attempt to change immutable page locale',bin2hex(random_bytes(16))
+        );
+        $assert(false,'a page locale cannot change within an existing version lineage');
+    } catch (DomainException) {
+        $assert(true,'a page locale cannot change within an existing version lineage');
+    }
+    $stillLocalizedPage=$service->publicPage('welcome','zh-hant-tw');
+    $assert(is_array($stillLocalizedPage) && $stillLocalizedPage['content']==='歡迎來到我們的服務。',
+        'rejected locale mutation leaves the published locale snapshot unchanged');
+
     return $assertions;
 }

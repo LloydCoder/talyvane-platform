@@ -5,6 +5,7 @@ namespace Talyvane\Application\Content;
 
 use PDO;
 use Talyvane\Infrastructure\Audit\AuditLogger;
+use Talyvane\Domain\Globalization\LocaleTag;
 use Talyvane\Security\Authorization;
 use Talyvane\Security\Principal;
 
@@ -20,11 +21,10 @@ final class EditorialContentService
         Authorization::require($actor,'site.content.manage',true);
         $question=trim($question);
         $answer=trim($answer);
-        $locale=trim($locale);
+        $locale=LocaleTag::canonicalize(trim($locale));
         $categoryKey=strtolower(trim($categoryKey));
         $reason=trim($reason);
         if ($question==='' || strlen($question)>500 || $answer==='' || strlen($answer)>50000 ||
-            !preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale) ||
             !preg_match('/^[a-z][a-z0-9_-]{1,79}$/D',$categoryKey) ||
             $sortOrder < -10000 || $sortOrder > 10000 ||
             strlen($reason)<8 || strlen($reason)>500 ||
@@ -129,9 +129,7 @@ final class EditorialContentService
     /** @return list<array<string,mixed>> */
     public function publicFaqs(string $locale): array
     {
-        if (!preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale)) {
-            throw new \InvalidArgumentException('FAQ locale is invalid.');
-        }
+        $locale=LocaleTag::canonicalize($locale);
         $query=$this->pdo->prepare(
             'SELECT v.question,v.answer,v.locale,v.category_key,v.sort_order,v.version
              FROM site_faqs f
@@ -172,13 +170,12 @@ final class EditorialContentService
         Authorization::require($actor,'site.content.manage',true);
         $title=trim($title);
         $content=trim($content);
-        $locale=trim($locale);
+        $locale=LocaleTag::canonicalize(trim($locale));
         $reason=trim($reason);
         $metaTitle=$metaTitle===null?null:trim($metaTitle);
         $metaDescription=$metaDescription===null?null:trim($metaDescription);
         if (!self::validUuid($destinationId) || ($guideId!==null && !self::validUuid($guideId)) ||
             $title==='' || strlen($title)>190 || $content==='' || strlen($content)>100000 ||
-            !preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale) ||
             ($metaTitle!==null && strlen($metaTitle)>190) ||
             ($metaDescription!==null && strlen($metaDescription)>320) ||
             strlen($reason)<8 || strlen($reason)>500 || strlen($requestId)<16 || strlen($requestId)>64) {
@@ -282,7 +279,8 @@ final class EditorialContentService
     /** @return array<string,mixed>|null */
     public function publicDestinationGuide(string $destinationId,string $locale): ?array
     {
-        if (!self::validUuid($destinationId) || !preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale)) {
+        $locale=LocaleTag::canonicalize($locale);
+        if (!self::validUuid($destinationId)) {
             throw new \InvalidArgumentException('Destination guide lookup context is invalid.');
         }
         $query=$this->pdo->prepare(
@@ -329,11 +327,11 @@ final class EditorialContentService
         Authorization::require($actor,'site.content.manage',true);
         $displayName=trim($displayName);
         $quoteText=trim($quoteText);
-        $locale=trim($locale);
+        $locale=LocaleTag::canonicalize(trim($locale));
         $consentReference=trim($consentReference);
         $reason=trim($reason);
         if ($displayName==='' || strlen($displayName)>120 || $quoteText==='' || strlen($quoteText)>5000 ||
-            !preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale) ||
+            
             strlen($consentReference)<4 || strlen($consentReference)>190 ||
             preg_match('/[\r\n\x00-\x1F]/',$consentReference)===1 ||
             $sortOrder < -10000 || $sortOrder > 10000 ||
@@ -445,9 +443,7 @@ final class EditorialContentService
     /** @return list<array<string,mixed>> */
     public function publicTestimonials(string $locale): array
     {
-        if (!preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale)) {
-            throw new \InvalidArgumentException('Testimonial locale is invalid.');
-        }
+        $locale=LocaleTag::canonicalize($locale);
         $query=$this->pdo->prepare(
             'SELECT v.display_name,v.quote_text,v.locale,v.sort_order,v.version
              FROM testimonials t

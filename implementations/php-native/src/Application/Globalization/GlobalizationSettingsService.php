@@ -8,6 +8,7 @@ use DomainException;
 use InvalidArgumentException;
 use PDO;
 use Talyvane\Infrastructure\Audit\AuditLogger;
+use Talyvane\Domain\Globalization\LocaleTag;
 use Talyvane\Security\Authorization;
 use Talyvane\Security\Principal;
 
@@ -37,15 +38,12 @@ final class GlobalizationSettingsService
         Principal $actor,?string $baseCurrency,string $locale,string $timezone,string $reason,string $requestId
     ): void {
         $this->authorize($actor);
-        $locale=trim($locale);
+        $locale=LocaleTag::canonicalize(trim($locale));
         $timezone=trim($timezone);
         $reason=trim($reason);
         if($baseCurrency!==null) {
             $baseCurrency=strtoupper(trim($baseCurrency));
             if(!preg_match('/^[A-Z]{3}$/D',$baseCurrency)) throw new InvalidArgumentException('Choose a valid ISO 4217 base currency.');
-        }
-        if(!preg_match('/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/D',$locale) || strlen($locale)>35) {
-            throw new InvalidArgumentException('Enter a valid BCP 47 default locale.');
         }
         if(!in_array($timezone,DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC),true) && $timezone!=='UTC') {
             throw new InvalidArgumentException('Choose a valid IANA time zone.');
