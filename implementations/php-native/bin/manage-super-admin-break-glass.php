@@ -164,7 +164,8 @@ try {
                 'totp_code'=>breakGlassHidden('Guardian '.$assignment['slot'].' authenticator code (hidden): '),
             ];
         }
-        foreach($guardians as $guardian) breakGlassVerifyGuardianEmail($emailVerification,$guardian,$startedAt);
+        $verificationStartedAt=time();
+        foreach($guardians as $guardian) breakGlassVerifyGuardianEmail($emailVerification,$guardian,$verificationStartedAt);
         $newPassword=breakGlassHidden('New Super Admin password (hidden, 14+ chars with mixed case, digit and symbol): ');
         $confirmation=breakGlassHidden('Confirm new Super Admin password (hidden): ');
         if (!hash_equals($newPassword,$confirmation)) throw new RuntimeException('New Super Admin password confirmation does not match.');
