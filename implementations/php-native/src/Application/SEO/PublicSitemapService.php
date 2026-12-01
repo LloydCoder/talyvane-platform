@@ -46,7 +46,15 @@ final class PublicSitemapService
         foreach ($availableLocales as $locale) {
             if (strcasecmp($locale,$defaultLocale)===0) continue;
             $prefix='/l/'.strtolower($locale);
-            $paths[]=$prefix;
+            $homeQuery=$this->pdo->prepare(
+                'SELECT 1 FROM homepage_sections WHERE status="published" AND locale=:locale
+                 UNION SELECT 1 FROM testimonial_versions v
+                   JOIN testimonials t ON t.id=v.testimonial_id AND t.published_version=v.version
+                   WHERE t.status="published" AND TRIM(v.consent_reference)<>"" AND v.locale=:locale
+                 UNION SELECT 1 FROM navigation_items WHERE enabled=1 AND locale=:locale LIMIT 1'
+            );
+            $homeQuery->execute(['locale'=>$locale]);
+            if ($homeQuery->fetchColumn()!==false) $paths[]=$prefix;
             $faqQuery=$this->pdo->prepare(
                 'SELECT 1 FROM site_faqs f
                  JOIN site_faq_versions v ON v.faq_id=f.id AND v.version=f.published_version
