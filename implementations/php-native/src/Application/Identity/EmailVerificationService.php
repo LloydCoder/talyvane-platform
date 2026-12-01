@@ -60,8 +60,22 @@ final class EmailVerificationService
                 $existing = $this->pdo->prepare('SELECT 1 FROM super_admin_recovery WHERE super_admin_user_id = :user AND recovery_email = :email');
                 $existing->execute(['user'=>$userId,'email'=>$email]);
                 $existingRecovery = $existing->fetchColumn() !== false;
+                if (!$existingRecovery) {
+                    $usedAddress=$this->pdo->prepare('SELECT 1 FROM users WHERE LOWER(email)=:email AND id<>:user LIMIT 1');
+                    $usedAddress->execute(['email'=>$email,'user'=>$userId]);
+                    if ($usedAddress->fetchColumn()!==false) {
+                        throw new \DomainException('Super Admin recovery email must not be assigned to another platform account.');
+                    }
+                }
             }
-            if (!$bootstrapPending && !$existingRecovery) {
+            $activeSuperAdmin = $this->pdo->prepare(
+                'SELECT 1 FROM users u
+                 INNER JOIN user_roles r ON r.user_id=u.id AND r.role_key="super_admin"
+                 INNER JOIN admin_mfa_credentials m ON m.user_id=u.id AND m.enabled_at IS NOT NULL
+                 WHERE u.id=:user AND u.status="active" AND u.email_verified_at IS NOT NULL LIMIT 1'
+            );
+            $activeSuperAdmin->execute(['user'=>$userId]);
+            if (!$bootstrapPending && !$existingRecovery && $activeSuperAdmin->fetchColumn()===false) {
                 throw new \DomainException('Administrative email verification requires an active Super Admin bootstrap or recovery record.');
             }
         }
@@ -70,7 +84,7 @@ final class EmailVerificationService
         $hash = hash_hmac('sha256', $code, $this->pepper);
         $this->pdo->beginTransaction();
         try {
-            $consume = $this->pdo->prepare('UPDATE email_verification_challenges SET consumed_at = UTC_TIMESTAMP() WHERE user_id = :user AND purpose = :purpose AND consumed_at IS NULL');
+            $consume = $this->pdo->prepare('UPDATE email_verification_challenges SET superseded_at=UTC_TIMESTAMP(),consumed_at=UTC_TIMESTAMP() WHERE user_id=:user AND purpose=:purpose AND superseded_at IS NULL');
             $consume->execute(['user'=>$userId,'purpose'=>$purpose]);
             $insert = $this->pdo->prepare(
                 'INSERT INTO email_verification_challenges (id,user_id,email_address,purpose,code_hash,expires_at,attempts,verified_at,consumed_at,created_at)
@@ -108,7 +122,7 @@ final class EmailVerificationService
             $query = $this->pdo->prepare(
                 'SELECT id,code_hash,expires_at,attempts FROM email_verification_challenges
                  WHERE user_id = :user AND email_address = :email AND purpose = :purpose
-                 AND consumed_at IS NULL AND verified_at IS NULL
+                 AND consumed_at IS NULL AND verified_at IS NULL AND superseded_at IS NULL
                  ORDER BY created_at DESC LIMIT 1 FOR UPDATE'
             );
             $query->execute(['user'=>$userId,'email'=>$email,'purpose'=>$purpose]);
@@ -134,11 +148,16 @@ final class EmailVerificationService
                     throw new \DomainException('Pending account email changed or was already activated.');
                 }
             } elseif ($purpose === 'admin_primary') {
-                $userUpdate = $this->pdo->prepare('UPDATE users SET email_verified_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE id = :user AND LOWER(email) = :email AND status = "pending"');
-                $userUpdate->execute(['user'=>$userId,'email'=>$email]);
-                if ($userUpdate->rowCount() !== 1) {
-                    throw new \DomainException('Pending administrator email changed or was already activated.');
+                $userCheck=$this->pdo->prepare('SELECT 1 FROM users WHERE id=:user AND LOWER(email)=:email AND status IN ("pending","active") FOR UPDATE');
+                $userCheck->execute(['user'=>$userId,'email'=>$email]);
+                if ($userCheck->fetchColumn()===false) {
+                    throw new \DomainException('Administrator primary email does not match the account.');
                 }
+                $userUpdate=$this->pdo->prepare(
+                    'UPDATE users SET email_verified_at=COALESCE(email_verified_at,UTC_TIMESTAMP()),updated_at=UTC_TIMESTAMP()
+                     WHERE id=:user AND LOWER(email)=:email AND status IN ("pending","active")'
+                );
+                $userUpdate->execute(['user'=>$userId,'email'=>$email]);
             }
             $this->pdo->commit();
             return true;
@@ -324,9 +343,14 @@ final class EmailVerificationService
 
     private function isVerified(string $userId, string $email, string $purpose): bool
     {
-        $statement = $this->pdo->prepare('SELECT 1 FROM email_verification_challenges WHERE user_id = :user AND email_address = :email AND purpose = :purpose AND verified_at IS NOT NULL ORDER BY verified_at DESC LIMIT 1');
+        $statement = $this->pdo->prepare(
+            'SELECT verified_at FROM email_verification_challenges
+             WHERE user_id=:user AND email_address=:email AND purpose=:purpose AND superseded_at IS NULL
+             ORDER BY created_at DESC LIMIT 1'
+        );
         $statement->execute(['user'=>$userId,'email'=>strtolower($email),'purpose'=>$purpose]);
-        return $statement->fetchColumn() !== false;
+        $row=$statement->fetch();
+        return is_array($row) && $row['verified_at']!==null;
     }
 
     private static function uuid(): string

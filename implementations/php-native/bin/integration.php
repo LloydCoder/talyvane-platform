@@ -20,7 +20,7 @@ $server->exec('CREATE DATABASE IF NOT EXISTS talyvane_native_test CHARACTER SET 
 $pdo = ConnectionFactory::mysql(['host'=>$host,'port'=>$port,'database'=>$name,'username'=>$user,'password'=>$password]);
 $runner = new MigrationRunner($pdo, dirname(__DIR__) . '/database/migrations');
 $applied = $runner->migrate();
-if (count($applied) !== 46 || $runner->migrate() !== []) {
+if (count($applied) !== 47 || $runner->migrate() !== []) {
     throw new RuntimeException('Native PHP migrations failed or are not idempotent.');
 }
 $referenceImporter = new ReferenceDataImporter($pdo);
@@ -71,6 +71,7 @@ require __DIR__ . '/../tests/Integration/EditorialContentIntegration.php';
 require __DIR__ . '/../tests/Integration/EnquiryIntegration.php';
 require __DIR__ . '/../tests/Integration/AuditQueryIntegration.php';
 require __DIR__ . '/../tests/Integration/SuperAdminRecoveryIntegration.php';
+require __DIR__ . '/../tests/Integration/SuperAdminRecoveryEnrollmentIntegration.php';
 $installerAssertions = runInstallerBootstrapIntegration($pdo);
 $membershipAssertions = runMembershipIntegration($pdo);
 $identityAssertions = runIdentityIntegration($pdo);
@@ -83,5 +84,6 @@ $contentAssertions = runContentManagementIntegration($pdo);
 $editorialAssertions = runEditorialContentIntegration($pdo);
 $enquiryAssertions = runEnquiryIntegration($pdo);
 $auditAssertions = runAuditQueryIntegration($pdo);
+$recoveryEnrollmentAssertions = runSuperAdminRecoveryEnrollmentIntegration($pdo);
 $recoveryAssertions = runSuperAdminRecoveryIntegration($pdo);
-fwrite(STDOUT, sprintf("Native PHP MySQL integration: %d migrations, %d installer-bootstrap assertions, %d membership assertions, %d safeguarding assertions, %d identity assertions, %d profile-media assertions, %d model-agency/privacy assertions, %d model-casting assertions, %d model-portfolio assertions, %d content-management assertions, %d editorial-content assertions, %d enquiry/CRM assertions and %d audit-query assertions and %d Super Admin recovery assertions passed.\n", count($applied), $installerAssertions, $membershipAssertions, $safeguardingAssertions, $identityAssertions, $mediaAssertions, $modelAgencyAssertions, $modelCastingAssertions, $modelPortfolioAssertions, $contentAssertions, $editorialAssertions, $enquiryAssertions, $auditAssertions, $recoveryAssertions));
+fwrite(STDOUT, sprintf("Native PHP MySQL integration: %d migrations, %d installer-bootstrap assertions, %d membership assertions, %d safeguarding assertions, %d identity assertions, %d profile-media assertions, %d model-agency/privacy assertions, %d model-casting assertions, %d model-portfolio assertions, %d content-management assertions, %d editorial-content assertions, %d enquiry/CRM assertions and %d audit-query assertions and %d Super Admin recovery assertions and %d recovery enrollment/rotation assertions passed.\n", count($applied), $installerAssertions, $membershipAssertions, $safeguardingAssertions, $identityAssertions, $mediaAssertions, $modelAgencyAssertions, $modelCastingAssertions, $modelPortfolioAssertions, $contentAssertions, $editorialAssertions, $enquiryAssertions, $auditAssertions, $recoveryAssertions, $recoveryEnrollmentAssertions));
