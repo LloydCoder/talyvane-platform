@@ -191,6 +191,28 @@ final class AdminModelPortfolioController
         }
     }
 
+    /** @param array<string,string> $params */
+    public function renewLicence(Request $request,array $params): Response
+    {
+        SessionManager::start();
+        if(!Csrf::verify($this->field($request,'_csrf'))) {
+            return $this->index($request,'Your session expired. Refresh this page and try again.',419);
+        }
+        $actor=$this->authentication->currentPrincipal();
+        if($actor===null) return Response::redirect('/admin/login');
+        try {
+            $this->licences->createRenewalDraft(
+                $actor,(string)($params['id']??''),$this->field($request,'starts_on'),
+                $this->field($request,'ends_on'),$this->field($request,'reason'),$request->requestId
+            );
+            return Response::redirect('/admin/model-agency/portfolio?licence=renewal-draft');
+        } catch(InvalidArgumentException|DomainException $error) {
+            return $this->index($request,$error->getMessage(),422);
+        } catch(\\Throwable) {
+            return $this->index($request,'The image licence renewal could not be created securely.',503);
+        }
+    }
+
     private function field(Request $request,string $name): string
     {
         $value=$request->body[$name]??'';
