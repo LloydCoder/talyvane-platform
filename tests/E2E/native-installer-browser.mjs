@@ -220,7 +220,7 @@ try {
   await page.locator('[name="password"]').fill(recoveredPassword);
   await page.locator('[name="confirm_password"]').fill(recoveredPassword);
   await Promise.all([
-    page.waitForURL('**/admin/login?recovered=1'),
+    page.waitForURL((url) => url.pathname === '/admin/login' && url.searchParams.get('recovered') === '1'),
     page.getByRole('button', { name: /Recover initial password/i }).click(),
   ]);
   await page.locator('[name="email"]').fill(adminEmail);
