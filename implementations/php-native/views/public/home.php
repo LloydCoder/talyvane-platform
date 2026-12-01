@@ -5,6 +5,7 @@ $navigation = is_array($navigation ?? null) ? $navigation : [];
 $locale = is_string($locale ?? null) ? $locale : 'en';
 $localeOptions = is_array($localeOptions ?? null) ? $localeOptions : [];
 $alternateLinks = is_array($alternateLinks ?? null) ? $alternateLinks : [];
+$homeUrl = is_string($homeUrl ?? null) ? $homeUrl : '/';
 $footerNavigation = is_array($footerNavigation ?? null) ? $footerNavigation : [];
 $testimonials = is_array($testimonials ?? null) ? $testimonials : [];
 $seoDefaults = is_array($brand['seo_defaults'] ?? null) ? $brand['seo_defaults'] : [];
@@ -34,7 +35,7 @@ $robots = in_array($seoDefaults['robots'] ?? 'index,follow', ['index,follow','no
 </head>
 <body>
 <header class="shell masthead">
-<a class="wordmark" href="/"><span class="mark" aria-hidden="true"></span><?= $escape($brand['brand_name']) ?></a>
+<a class="wordmark" href="<?= $escape($homeUrl) ?>"><span class="mark" aria-hidden="true"></span><?= $escape($brand['brand_name']) ?></a>
 <?php if ($navigation !== []): ?><nav class="primary-nav" aria-label="Primary navigation"><?php foreach ($navigation as $item): ?><a href="<?= $escape($item['target_value'] ?? '/') ?>"><?= $escape($item['label'] ?? '') ?></a><?php endforeach; ?></nav><?php else: ?><nav class="primary-nav" aria-label="Primary navigation"><a href="/destinations">Explore</a><a href="/faqs">FAQs</a><a href="/model-agency/apply">Model agency</a><a href="/contact">Contact</a></nav><?php endif; ?>
 <?php if ($localeOptions !== []): ?><nav class="locale-nav" aria-label="Language"><?php foreach ($localeOptions as $option): ?><a hreflang="<?= $escape($option['locale'] ?? '') ?>" href="<?= $escape($option['url'] ?? '/') ?>"<?= ($option['locale'] ?? '') === $locale ? ' aria-current="page"' : '' ?>><?= $escape($option['locale'] ?? '') ?></a><?php endforeach; ?></nav><?php endif; ?>
 </header>
