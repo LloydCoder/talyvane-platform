@@ -123,7 +123,6 @@ try {
     );
     $service=new SuperAdminRecoveryService($pdo,$mailer,$audit,$emailVerification,new SecretBox($appKey));
     $context=$service->recoveryContactContext();
-    $startedAt=time();
 
     fwrite(STDOUT,"Talyvane — two-owner Super Admin break-glass: ".$action."\n");
     fwrite(STDOUT,"This is a CLI-only emergency governance operation. All passwords, authenticator codes and emailed codes must be entered through a trusted interactive terminal.\n");
@@ -143,7 +142,8 @@ try {
                 'totp_code'=>breakGlassHidden('Guardian '.$slot.' authenticator code (hidden): '),
             ];
         }
-        foreach($guardians as $guardian) breakGlassVerifyGuardianEmail($emailVerification,$guardian,$startedAt);
+        $verificationStartedAt=time();
+        foreach($guardians as $guardian) breakGlassVerifyGuardianEmail($emailVerification,$guardian,$verificationStartedAt);
         $reason=breakGlassVisible('Reason for break-glass configuration (20–500 characters): ');
         $service->configureBreakGlass($rootPassword,$rootTotp,$guardians,$reason,bin2hex(random_bytes(16)));
         fwrite(STDOUT,"Two-owner break-glass recovery is configured. All prior administrator sessions were invalidated.\n");
