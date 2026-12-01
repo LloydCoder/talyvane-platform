@@ -509,7 +509,7 @@ final class SuperAdminRecoveryService
                     strcasecmp((string)$row['email'],(string)$admin['email'])===0 ||
                     strcasecmp((string)$row['email'],(string)$control['recovery_email'])===0 ||
                     !password_verify((string)($guardian['password']??''),(string)$row['password_hash']) ||
-                    !$this->emailVerification->guardianEmailVerified($guardianId,$guardianEmail)) {
+                    !$this->emailVerification->claimGuardianEmailVerification($guardianId,$guardianEmail)) {
                     throw new SuperAdminRecoveryRejected();
                 }
                 $secret=$this->secretBox->decrypt((string)$row['encrypted_totp_secret'],'totp:'.$guardianId);
@@ -628,7 +628,7 @@ final class SuperAdminRecoveryService
                     strcasecmp((string)$row['email'],(string)$admin['email'])===0||
                     strcasecmp((string)$row['email'],(string)$control['recovery_email'])===0||
                     !password_verify((string)($guardian['password']??''),(string)$row['password_hash'])||
-                    !$this->emailVerification->guardianEmailVerified($guardianId,$guardianEmail)) {
+                    !$this->emailVerification->claimGuardianEmailVerification($guardianId,$guardianEmail)) {
                     throw new SuperAdminRecoveryRejected();
                 }
                 $secret=$this->secretBox->decrypt((string)$row['encrypted_totp_secret'],'totp:'.$guardianId);
