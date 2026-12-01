@@ -54,6 +54,14 @@ function runLegalPolicyApprovalIntegration(PDO $pdo): int
         $assert(true,'legal policy author cannot approve the same version');
     }
     try {
+        $mixedReviewer=new Principal($reviewerId,['owner','client'],true);
+        $service->approveLegalPolicyVersion($mixedReviewer,$pageId,1,'terms_of_service','LEGAL-REVIEW-REF-001',
+            'A mixed-role account cannot approve legal policy versions',bin2hex(random_bytes(16)));
+        $assert(false,'legal policy review rejects mixed-role principals');
+    } catch (DomainException) {
+        $assert(true,'legal policy review rejects mixed-role principals');
+    }
+    try {
         $service->approveLegalPolicyVersion($reviewer,$pageId,2,'terms_of_service','LEGAL-REVIEW-REF-001',
             'Approval must reference the exact current policy version',bin2hex(random_bytes(16)));
         $assert(false,'approval cannot target a version that does not exist');
