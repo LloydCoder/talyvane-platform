@@ -5,6 +5,7 @@ namespace Talyvane\Application\Content;
 
 use PDO;
 use Talyvane\Infrastructure\Audit\AuditLogger;
+use Talyvane\Domain\Globalization\LocaleTag;
 use Talyvane\Security\Authorization;
 use Talyvane\Security\Principal;
 
@@ -111,8 +112,9 @@ final class ContentManagementService
         Authorization::require($actor,'site.content.manage',true);
         $slug = strtolower(trim($slug));
         $title = trim($title);
+        $locale = LocaleTag::canonicalize(trim($locale));
         if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$slug) || strlen($slug) > 190 ||
-            $title === '' || strlen($title) > 190 || !preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale) ||
+            $title === '' || strlen($title) > 190 || 
             $content === '' || strlen($content) > 200000 || ($metaTitle !== null && strlen($metaTitle) > 190) ||
             ($metaDescription !== null && strlen($metaDescription) > 320) ||
             strlen(trim($reason)) < 4 || strlen($reason) > 500 ||
@@ -367,9 +369,10 @@ final class ContentManagementService
         Authorization::require($actor,'site.content.manage',true);
         $label = trim($label);
         $targetValue = trim($targetValue);
+        $locale = LocaleTag::canonicalize(trim($locale));
         if (!preg_match('/^[a-z][a-z0-9_-]{1,47}$/D',$location) || $label === '' || strlen($label) > 120 ||
             !in_array($targetType,['route','url','page'],true) || $targetValue === '' || strlen($targetValue) > 500 ||
-            !preg_match('/^[a-z]{2,3}(?:-[A-Z]{2})?$/D',$locale) || $sortOrder < -10000 || $sortOrder > 10000 ||
+             $sortOrder < -10000 || $sortOrder > 10000 ||
             strlen($requestId) < 16 || strlen($requestId) > 64 || strlen(trim($reason)) < 8 || strlen($reason) > 500 ||
             ($itemId !== null && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD',$itemId) !== 1)) {
             throw new \InvalidArgumentException('Navigation item is invalid.');
