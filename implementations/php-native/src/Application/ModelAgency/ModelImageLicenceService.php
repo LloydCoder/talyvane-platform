@@ -413,15 +413,38 @@ final class ModelImageLicenceService
                 'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
                  revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
             )->execute(['reason'=>$this->encrypt($licenceId,'revocation_reason',$reason),'id'=>$licenceId]);
-            $this->pdo->prepare('UPDATE consent_grants SET granted=0,withdrawn_at=UTC_TIMESTAMP() WHERE id=:id AND granted=1')
+            $this->pdo->prepare('UPDATE consent_grants SET granted=0,withdrawn_at=COALESCE(withdrawn_at,UTC_TIMESTAMP()) WHERE id=:id')
                 ->execute(['id'=>$licence['consent_grant_id']]);
+            $pendingRenewals=$this->pdo->prepare(
+                'SELECT id FROM model_image_licences
+                 WHERE renewed_from_licence_id=:parent AND status IN ("draft","awaiting_model_consent")
+                 ORDER BY id FOR UPDATE'
+            );
+            $pendingRenewals->execute(['parent'=>$licenceId]);
+            $renewalsRevoked=0;
+            foreach($pendingRenewals->fetchAll(PDO::FETCH_COLUMN) as $renewalId) {
+                $renewal=$this->lockRow('model_image_licences',(string)$renewalId);
+                $renewalReason='Pending renewal cancelled after applicant withdrew consent for the prior usage.';
+                $this->pdo->prepare(
+                    'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
+                     revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                )->execute(['reason'=>$this->encrypt((string)$renewalId,'revocation_reason',$renewalReason),'id'=>$renewalId]);
+                $this->pdo->prepare(
+                    'UPDATE consent_grants SET granted=0,withdrawn_at=COALESCE(withdrawn_at,UTC_TIMESTAMP()) WHERE id=:id'
+                )->execute(['id'=>$renewal['consent_grant_id']]);
+                $this->invalidateSubmissions((string)$renewalId,null,$renewalReason,'applicant');
+                $this->event((string)$renewal['application_id'],null,'application.image_licence_renewal_cancelled',
+                    'Pending renewal offer cancelled after the model withdrew consent for the prior usage.',
+                    $this->policyVersionOrLegacy($renewal),'applicant');
+                $renewalsRevoked++;
+            }
             $this->invalidateSubmissions($licenceId,null,$reason,'applicant');
             $this->event((string)$licence['application_id'],null,'application.image_licence_consent_withdrawn',
                 'Model applicant withdrew consent for this image usage; dependent casting submissions were invalidated.',
                 $this->policyVersionOrLegacy($licence),'applicant');
             $this->audit->record(null,'model_licence.applicant_consent_withdrawn','model_image_licence',$licenceId,
                 'Model applicant withdrew consent for a specific image usage',['status'=>$licence['status']],
-                ['status'=>'revoked','reason_hash'=>hash('sha256',$reason)],$requestId,'model-image-licence-v1');
+                ['status'=>'revoked','reason_hash'=>hash('sha256',$reason),'pending_renewals_revoked'=>$renewalsRevoked],$requestId,'model-image-licence-v1');
             $this->pdo->commit();
         } catch(Throwable $error) {
             if($this->pdo->inTransaction()) $this->pdo->rollBack();
