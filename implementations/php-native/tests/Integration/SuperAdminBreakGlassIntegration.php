@@ -124,6 +124,20 @@ function runSuperAdminBreakGlassIntegration(PDO $pdo): int
         $assert(true,'guardian identity mutation is blocked by the database');
     }
 
+    try {
+        $pdo->prepare('UPDATE admin_mfa_credentials SET enabled_at=NULL WHERE user_id=:id')
+            ->execute(['id'=>$guardians[0]['user_id']]);
+        $assert(false,'assigned guardian MFA disablement must be blocked by the database');
+    } catch (PDOException) {
+        $assert(true,'assigned guardian MFA disablement is blocked by the database');
+    }
+    try {
+        $pdo->prepare('DELETE FROM admin_mfa_credentials WHERE user_id=:id')->execute(['id'=>$guardians[1]['user_id']]);
+        $assert(false,'assigned guardian MFA deletion must be blocked by the database');
+    } catch (PDOException) {
+        $assert(true,'assigned guardian MFA deletion is blocked by the database');
+    }
+
     $pdo->prepare('UPDATE admin_mfa_credentials SET last_accepted_counter=-1 WHERE user_id=:id')->execute(['id'=>$adminId]);
     $service->clearBreakGlass(
         $adminPassword,Totp::codeAt($adminSecret,time()),
