@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 use Talyvane\Application\Content\EditorialContentService;
 use Talyvane\Application\Globalization\PublicLocaleService;
+use Talyvane\Http\ViewRenderer;
+use Talyvane\Http\Request;
+use Talyvane\Http\PublicSiteController;
+use Talyvane\Application\Discovery\DiscoveryService;
+use Talyvane\Application\SEO\PublicSitemapService;
 use Talyvane\Infrastructure\Audit\AuditLogger;
 use Talyvane\Security\Principal;
 
@@ -173,6 +178,32 @@ function runEditorialContentIntegration(PDO $pdo): int
     $assert($publicLocales->fallbackLocales('zh-Hant-TW')===['zh-Hant-TW','zh-Hant','zh','en'] &&
         $publicLocales->localizedPath('/pages/privacy','zh-Hant-TW')==='/l/zh-hant-tw/pages/privacy',
         'public locale context exposes deterministic fallback and stable lowercase URL prefixes');
+
+
+    $views=new ViewRenderer(dirname(__DIR__,2).'/views');
+    $sitemap=new PublicSitemapService($pdo,new DiscoveryService($pdo),'https://example.test');
+    $publicController=new PublicSiteController($pdo,$views,$sitemap,$service,$publicLocales);
+    $localizedPageResponse=$publicController->page(
+        new Request('GET','/l/zh-hant-tw/pages/welcome',['accept-language'=>'en']),
+        ['locale'=>'zh-hant-tw','slug'=>'welcome']
+    );
+    $assert($localizedPageResponse->status===200 &&
+        str_contains($localizedPageResponse->body,'<html lang="zh-Hant-TW">') &&
+        str_contains($localizedPageResponse->body,'https://example.test/l/zh-hant-tw/pages/welcome') &&
+        ($localizedPageResponse->headers['content-language']??null)==='zh-Hant-TW',
+        'localized CMS routes render the selected language, canonical URL and Content-Language metadata');
+    $negotiatedFaqResponse=$publicController->faqs(new Request('GET','/faqs',['accept-language'=>'zh-Hant-TW, en;q=0.5']));
+    $assert($negotiatedFaqResponse->status===200 &&
+        str_contains($negotiatedFaqResponse->body,'<html lang="zh-Hant-TW">') &&
+        str_contains($negotiatedFaqResponse->body,'使用哪種方式聯絡？') &&
+        ($negotiatedFaqResponse->headers['vary']??null)==='Accept-Language',
+        'root FAQ routes negotiate Accept-Language and advertise cache variance');
+    $negotiatedHomeResponse=$publicController->home(new Request('GET','/',['accept-language'=>'zh-Hant-TW, en;q=0.5']));
+    $assert($negotiatedHomeResponse->status===200 &&
+        str_contains($negotiatedHomeResponse->body,'<html lang="zh-Hant-TW">') &&
+        str_contains($negotiatedHomeResponse->body,'https://example.test/l/zh-hant-tw') &&
+        ($negotiatedHomeResponse->headers['vary']??null)==='Accept-Language',
+        'root homepage negotiates the visitor language and exposes a canonical localized URL');
 
     return $assertions;
 }
