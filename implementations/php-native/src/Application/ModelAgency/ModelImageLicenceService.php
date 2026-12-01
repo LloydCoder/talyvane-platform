@@ -47,7 +47,7 @@ final class ModelImageLicenceService
         );
         $agreementsQuery->bindValue(':limit',$limit,PDO::PARAM_INT);$agreementsQuery->execute();
         $licencesQuery=$this->pdo->prepare(
-            'SELECT id,licence_reference,application_id,portfolio_asset_id,status,purpose,territory_code,
+            'SELECT id,licence_reference,renewed_from_licence_id,application_id,portfolio_asset_id,status,purpose,territory_code,
                     channels,starts_on,ends_on,exclusivity,compensation_amount,currency_code,
                     licence_policy_version,activated_at,revoked_at,expired_at,created_at
              FROM model_image_licences ORDER BY created_at DESC LIMIT :limit'
@@ -109,6 +109,110 @@ final class ModelImageLicenceService
             $this->pdo->commit();return $id;
         } catch(Throwable $error) {
             if($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $error;
+        }
+    }
+
+    /**
+     * Create a new renewal draft from a prior licence. The old licence and consent remain untouched;
+     * the new record requires a fresh external execution reference and fresh model consent.
+     */
+    public function createRenewalDraft(
+        Principal $actor,string $priorLicenceId,string $startsOn,string $endsOn,string $reason,string $requestId
+    ): string {
+        $this->authorize($actor);
+        $this->assertFeature();
+        $this->assertRequestId($requestId);
+        $reason=trim($reason);
+        if (strlen($reason)<20 || strlen($reason)>500 || preg_match('/[\x00-\x1F\x7F]/',$reason)===1) {
+            throw new \InvalidArgumentException('A renewal reason between 20 and 500 characters is required.');
+        }
+        $fingerprint=hash('sha256',$requestId);
+        $this->pdo->beginTransaction();
+        try {
+            $prior=$this->lockRow('model_image_licences',$priorLicenceId);
+            $existing=$this->pdo->prepare(
+                'SELECT id,renewed_from_licence_id,starts_on,ends_on,renewal_reason_ciphertext
+                 FROM model_image_licences WHERE renewal_request_fingerprint=:fingerprint LIMIT 1 FOR UPDATE'
+            );
+            $existing->execute(['fingerprint'=>$fingerprint]);
+            $existingRow=$existing->fetch(PDO::FETCH_ASSOC);
+            if (is_array($existingRow)) {
+                $existingReason=$this->decrypt((string)$existingRow['id'],'renewal_reason',(string)$existingRow['renewal_reason_ciphertext']);
+                if ($existingRow['renewed_from_licence_id']!==$priorLicenceId ||
+                    $existingRow['starts_on']!==$startsOn || $existingRow['ends_on']!==$endsOn ||
+                    !hash_equals($existingReason,$reason)) {
+                    throw new \DomainException('A renewal request reference cannot be reused for different terms.');
+                }
+                $this->pdo->commit();
+                return (string)$existingRow['id'];
+            }
+            if ($prior['applicant_consent_decision']==='withdrawn') {
+                throw new \DomainException('A model-withdrawn image usage cannot be re-offered through an agency renewal. A new request must be initiated by the model.');
+            }
+            if (!in_array($prior['status'],['active','expired','revoked'],true)) {
+                throw new \DomainException('Only an active, expired or revoked image licence can be renewed.');
+            }
+            if (!is_string($prior['ends_on']) || $startsOn<=$prior['ends_on']) {
+                throw new \InvalidArgumentException('A renewal must start after the prior licence end date.');
+            }
+
+            $terms=$this->termsFromLicence($prior);
+            $terms['starts_on']=$startsOn;
+            $terms['ends_on']=$endsOn;
+            $this->validateTerms($terms);
+            $asset=$this->lockRow('model_portfolio_assets',(string)$prior['portfolio_asset_id']);
+            $application=$this->lockRow('model_talent_applications',(string)$prior['application_id']);
+            $agreement=$this->lockRow('model_representation_agreements',(string)$prior['agreement_id']);
+            $policy=$this->approvedPolicy();
+            $this->assertEligible($application,$asset,$agreement,$terms,$policy['policy_version']);
+            $this->assertNoConflict((string)$asset['id'],$terms);
+
+            $id=self::uuid();
+            $reference='MTL-'.gmdate('Y').'-'.strtoupper(bin2hex(random_bytes(6)));
+            $grantId=self::uuid();
+            $this->pdo->prepare(
+                'INSERT INTO consent_grants (id,subject_type,subject_id,purpose,audience,policy_version,granted,granted_at,created_at)
+                 VALUES (:id,"model_image_licence",:subject,"image_usage","agency_distribution",:policy,0,UTC_TIMESTAMP(),UTC_TIMESTAMP())'
+            )->execute(['id'=>$grantId,'subject'=>$id,'policy'=>$policy['policy_version']]);
+            $start=$startsOn.' 00:00:00';
+            $end=$endsOn.' 23:59:59';
+            $this->pdo->prepare(
+                'INSERT INTO model_image_licences
+                 (id,licence_reference,renewed_from_licence_id,renewal_request_fingerprint,renewal_reason_ciphertext,
+                  portfolio_asset_id,agreement_id,purpose,territory_code,distribution_channel,consent_grant_id,
+                  external_execution_reference,status,valid_from,valid_until,created_by,created_at,application_id,
+                  licensee_name,licensee_reference,channels,purpose_details,starts_on,ends_on,exclusivity,
+                  compensation_amount,currency_code,licence_policy_version,updated_at)
+                 VALUES (:id,:reference,:prior,:fingerprint,:renewal_reason,:asset,:agreement,:purpose,:territory,:channel,
+                  :grant,NULL,"draft",:valid_from,:valid_until,:actor,UTC_TIMESTAMP(),:application,:licensee,
+                  :licensee_reference,:channels,:details,:starts_on,:ends_on,:exclusive,:amount,:currency,:policy,UTC_TIMESTAMP())'
+            )->execute([
+                'id'=>$id,'reference'=>$reference,'prior'=>$priorLicenceId,'fingerprint'=>$fingerprint,
+                'renewal_reason'=>$this->encrypt($id,'renewal_reason',$reason),
+                'asset'=>$asset['id'],'agreement'=>$agreement['id'],'purpose'=>$terms['purpose'],
+                'territory'=>$terms['country_code'],'channel'=>$terms['channels'][0],'grant'=>$grantId,
+                'valid_from'=>$start,'valid_until'=>$end,'actor'=>$actor->id,'application'=>$application['id'],
+                'licensee'=>$this->encrypt($id,'licensee_name',$terms['licensee_name']),
+                'licensee_reference'=>isset($terms['licensee_reference'])&&$terms['licensee_reference']!==null
+                    ?$this->encrypt($id,'licensee_reference',(string)$terms['licensee_reference']):null,
+                'channels'=>json_encode(array_values($terms['channels']),JSON_THROW_ON_ERROR),
+                'details'=>$this->encrypt($id,'purpose_details',$terms['purpose_details']),
+                'starts_on'=>$startsOn,'ends_on'=>$endsOn,'exclusive'=>$terms['exclusivity']?1:0,
+                'amount'=>$terms['compensation_amount'],'currency'=>$terms['currency_code'],'policy'=>$policy['policy_version'],
+            ]);
+            $this->event((string)$application['id'],$actor->id,'application.image_licence_renewal_drafted',
+                'A new private image licence renewal draft was created. The prior licence and its consent remain unchanged.',$policy['policy_version']);
+            $this->audit->record($actor->id,'model_licence.renewal_drafted','model_image_licence',$id,
+                'Created a new purpose-specific image licence renewal draft',
+                ['prior_licence_id'=>$priorLicenceId,'prior_status'=>$prior['status']],
+                ['renewed_from_licence_id'=>$priorLicenceId,'status'=>'draft','starts_on'=>$startsOn,'ends_on'=>$endsOn,
+                 'policy_version'=>$policy['policy_version'],'fresh_model_consent_required'=>true],
+                $requestId,'model-image-licence-renewal-v1');
+            $this->pdo->commit();
+            return $id;
+        } catch (\Throwable $error) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $error;
         }
     }
@@ -298,26 +402,61 @@ final class ModelImageLicenceService
             if(!hash_equals($applicationId,(string)$licence['application_id'])) {
                 throw new \DomainException('This image licence does not belong to the verified model workspace.');
             }
-            if(in_array($licence['status'],['revoked','expired'],true)) {
+            if(in_array($licence['status'],['revoked','expired'],true) &&
+                $licence['applicant_consent_decision']==='withdrawn') {
                 $this->pdo->commit();
                 return;
             }
-            if($licence['status']!=='active' && $licence['status']!=='draft') {
+            if(!in_array($licence['status'],['active','draft','revoked','expired'],true)) {
                 throw new \DomainException('This image licence cannot be withdrawn from the model workspace.');
             }
-            $this->pdo->prepare(
-                'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
-                 revocation_reason=:reason,updated_at=UTC_TIMESTAMP() WHERE id=:id'
-            )->execute(['reason'=>$this->encrypt($licenceId,'revocation_reason',$reason),'id'=>$licenceId]);
-            $this->pdo->prepare('UPDATE consent_grants SET granted=0,withdrawn_at=UTC_TIMESTAMP() WHERE id=:id AND granted=1')
+            if(in_array($licence['status'],['active','draft'],true)) {
+                $this->pdo->prepare(
+                    'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
+                     revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                )->execute(['reason'=>$this->encrypt($licenceId,'revocation_reason',$reason),'id'=>$licenceId]);
+            } else {
+                $this->pdo->prepare(
+                    'UPDATE model_image_licences SET applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                )->execute(['id'=>$licenceId]);
+            }
+            $this->pdo->prepare('UPDATE consent_grants SET granted=0,withdrawn_at=COALESCE(withdrawn_at,UTC_TIMESTAMP()) WHERE id=:id')
                 ->execute(['id'=>$licence['consent_grant_id']]);
+            $pendingRenewals=$this->pdo->prepare(
+                'SELECT id FROM model_image_licences
+                 WHERE renewed_from_licence_id=:parent AND status IN ("draft","awaiting_model_consent")
+                 ORDER BY id FOR UPDATE'
+            );
+            $pendingRenewals->execute(['parent'=>$licenceId]);
+            $renewalsRevoked=0;
+            foreach($pendingRenewals->fetchAll(PDO::FETCH_COLUMN) as $renewalId) {
+                $renewal=$this->lockRow('model_image_licences',(string)$renewalId);
+                $renewalReason='Pending renewal cancelled after applicant withdrew consent for the prior usage.';
+                $this->pdo->prepare(
+                    'UPDATE model_image_licences SET status="revoked",revoked_by=NULL,revoked_at=UTC_TIMESTAMP(),
+                     revocation_reason=:reason,applicant_consent_decision="withdrawn",updated_at=UTC_TIMESTAMP() WHERE id=:id'
+                )->execute(['reason'=>$this->encrypt((string)$renewalId,'revocation_reason',$renewalReason),'id'=>$renewalId]);
+                $this->pdo->prepare(
+                    'UPDATE consent_grants SET granted=0,withdrawn_at=COALESCE(withdrawn_at,UTC_TIMESTAMP()) WHERE id=:id'
+                )->execute(['id'=>$renewal['consent_grant_id']]);
+                $this->pdo->prepare(
+                    'UPDATE communication_outbox SET status="cancelled",claim_token=NULL,claimed_at=NULL,
+                     last_error_code="applicant_consent_withdrawn"
+                     WHERE related_type="model_licence" AND related_id=:id AND status IN ("pending","failed")'
+                )->execute(['id'=>$renewalId]);
+                $this->invalidateSubmissions((string)$renewalId,null,$renewalReason,'applicant');
+                $this->event((string)$renewal['application_id'],null,'application.image_licence_renewal_cancelled',
+                    'Pending renewal offer cancelled after the model withdrew consent for the prior usage.',
+                    $this->policyVersionOrLegacy($renewal),'applicant');
+                $renewalsRevoked++;
+            }
             $this->invalidateSubmissions($licenceId,null,$reason,'applicant');
             $this->event((string)$licence['application_id'],null,'application.image_licence_consent_withdrawn',
                 'Model applicant withdrew consent for this image usage; dependent casting submissions were invalidated.',
                 $this->policyVersionOrLegacy($licence),'applicant');
             $this->audit->record(null,'model_licence.applicant_consent_withdrawn','model_image_licence',$licenceId,
                 'Model applicant withdrew consent for a specific image usage',['status'=>$licence['status']],
-                ['status'=>'revoked','reason_hash'=>hash('sha256',$reason)],$requestId,'model-image-licence-v1');
+                ['status'=>'revoked','reason_hash'=>hash('sha256',$reason),'pending_renewals_revoked'=>$renewalsRevoked],$requestId,'model-image-licence-v1');
             $this->pdo->commit();
         } catch(Throwable $error) {
             if($this->pdo->inTransaction()) $this->pdo->rollBack();

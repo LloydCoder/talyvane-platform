@@ -251,6 +251,53 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $applicantConsentEvent=$pdo->prepare('SELECT actor_type FROM model_talent_application_events WHERE application_id=:application AND reason LIKE "%Model applicant granted consent%" ORDER BY created_at DESC LIMIT 1');
     $applicantConsentEvent->execute(['application'=>$applicationId]);
     $assert($applicantConsentEvent->fetchColumn()==='applicant','model licence consent is attributed to the applicant without a synthetic user');
+
+    $renewalStart=(new DateTimeImmutable($licenceTerms['ends_on'],new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+    $renewalEnd=(new DateTimeImmutable($renewalStart,new DateTimeZone('UTC')))->modify('+13 days')->format('Y-m-d');
+    $renewalRequestId=bin2hex(random_bytes(16));
+    $renewalReason='Renew the same purpose-specific usage rights for a new bounded term.';
+    $renewalId=$licences->createRenewalDraft($admin,$licenceId,$renewalStart,$renewalEnd,$renewalReason,$renewalRequestId);
+    $renewal=$pdo->prepare(
+        'SELECT status,renewed_from_licence_id,renewal_request_fingerprint,renewal_reason_ciphertext,
+                consent_grant_id,licensee_name,starts_on,ends_on
+         FROM model_image_licences WHERE id=:id'
+    );
+    $renewal->execute(['id'=>$renewalId]);$renewalRow=$renewal->fetch(PDO::FETCH_ASSOC);
+    $assert(is_array($renewalRow) && $renewalRow['status']==='draft' &&
+        $renewalRow['renewed_from_licence_id']===$licenceId &&
+        $renewalRow['starts_on']===$renewalStart && $renewalRow['ends_on']===$renewalEnd,
+        'renewal creates a distinct draft linked to the prior licence and a new non-overlapping term');
+    $assert(is_array($renewalRow) && $renewalRow['renewal_reason_ciphertext']!==$renewalReason &&
+        $renewalRow['licensee_name']!==$licenceTerms['licensee_name'],
+        'renewal reason and licensee identity remain encrypted at rest');
+    $renewalGrant=$pdo->prepare('SELECT granted FROM consent_grants WHERE id=:id');
+    $renewalGrant->execute(['id'=>$renewalRow['consent_grant_id']]);
+    $assert((int)$renewalGrant->fetchColumn()===0,
+        'renewal creates a fresh, ungranted model-consent record instead of reusing prior consent');
+    $sameRenewal=$licences->createRenewalDraft($admin,$licenceId,$renewalStart,$renewalEnd,$renewalReason,$renewalRequestId);
+    $assert($sameRenewal===$renewalId &&
+        (int)$pdo->query('SELECT COUNT(*) FROM model_image_licences WHERE renewal_request_fingerprint='. $pdo->quote(hash('sha256',$renewalRequestId)))->fetchColumn()===1,
+        'replaying the same renewal request returns the original draft without creating a duplicate');
+    try {
+        $differentEnd=(new DateTimeImmutable($renewalEnd,new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+        $licences->createRenewalDraft($admin,$licenceId,$renewalStart,$differentEnd,$renewalReason,$renewalRequestId);
+        $assert(false,'a renewal request identifier cannot be replayed with altered terms');
+    } catch(DomainException) {
+        $assert(true,'a renewal request identifier cannot be replayed with altered terms');
+    }
+    $licences->offerForApplicantConsent($admin,$renewalId,'private/model-licences/renewal-execution-evidence-0001',bin2hex(random_bytes(16)));
+    $renewalPortal=array_values(array_filter($licences->applicantPortalLicences($applicationId),static fn(array $item):bool=>$item['id']===$renewalId));
+    $assert(is_array($renewalPortal[0]??null) && $renewalPortal[0]['status']==='awaiting_model_consent' &&
+        $renewalPortal[0]['terms_hash_valid']===true,
+        'renewal is offered through a new terms-bound model consent decision and remains inactive');
+    $renewalNotice=$pdo->prepare(
+        'SELECT id,status,idempotency_key FROM communication_outbox WHERE related_type="model_licence" AND related_id=:id'
+    );
+    $renewalNotice->execute(['id'=>$renewalId]);$renewalNoticeRow=$renewalNotice->fetch(PDO::FETCH_ASSOC);
+    $assert(is_array($renewalNoticeRow) && $renewalNoticeRow['status']==='pending' &&
+        str_starts_with((string)$renewalNoticeRow['idempotency_key'],'model-licence-consent-offer:'),
+        'renewal queues its own idempotent encrypted applicant-consent notice');
+
     try {
         $licences->createDraft($admin,$licensedAsset['id'],$agreementId,$licenceTerms,bin2hex(random_bytes(16)));
         $assert(false,'overlapping active same-purpose licence is rejected');
@@ -642,10 +689,36 @@ function runModelPortfolioIntegration(PDO $pdo): int
     $assert($wrongApplicationRejected,'applicant cannot withdraw a licence belonging to another application');
     $applicantApplicationForWithdrawal=$rights->portalApplicationIdForConsentWithdrawal((string)$portalRightsId);
     $licences->withdrawConsentByApplicant($applicantApplicationForWithdrawal,$licenceId,bin2hex(random_bytes(16)));
-    $revoked=$pdo->prepare('SELECT status,revocation_reason FROM model_image_licences WHERE id=:id');$revoked->execute(['id'=>$licenceId]);$revokedRow=$revoked->fetch(PDO::FETCH_ASSOC);
+    $revoked=$pdo->prepare('SELECT status,revocation_reason,applicant_consent_decision FROM model_image_licences WHERE id=:id');$revoked->execute(['id'=>$licenceId]);$revokedRow=$revoked->fetch(PDO::FETCH_ASSOC);
     $grant->execute(['id'=>$draftRow['consent_grant_id']]);
     $assert(is_array($revokedRow) && $revokedRow['status']==='revoked' && $revokedRow['revocation_reason']!=='Model applicant withdrew consent for this specific image usage.','applicant consent-withdrawal reason is encrypted at rest');
+    $assert(is_array($revokedRow) && $revokedRow['applicant_consent_decision']==='withdrawn',
+        'applicant-originated consent withdrawal is distinguished from agency revocation');
     $assert((int)$grant->fetchColumn()===0,'revocation withdraws model consent even when new licences are disabled');
+    $renewalAfterWithdrawal=$pdo->prepare('SELECT status,applicant_consent_decision FROM model_image_licences WHERE id=:id');
+    $renewalAfterWithdrawal->execute(['id'=>$renewalId]);$renewalAfterWithdrawalRow=$renewalAfterWithdrawal->fetch(PDO::FETCH_ASSOC);
+    $renewalGrant->execute(['id'=>$renewalRow['consent_grant_id']]);
+    $assert(is_array($renewalAfterWithdrawalRow) && $renewalAfterWithdrawalRow['status']==='revoked' &&
+        $renewalAfterWithdrawalRow['applicant_consent_decision']==='withdrawn' && (int)$renewalGrant->fetchColumn()===0,
+        'withdrawing prior usage consent cancels every pending renewal offer and revokes its ungranted consent record');
+    $renewalNoticeState=$pdo->prepare('SELECT status,last_error_code FROM communication_outbox WHERE id=:id');
+    $renewalNoticeState->execute(['id'=>$renewalNoticeRow['id']]);$renewalNoticeStateRow=$renewalNoticeState->fetch(PDO::FETCH_ASSOC);
+    $assert(is_array($renewalNoticeStateRow) && $renewalNoticeStateRow['status']==='cancelled' &&
+        $renewalNoticeStateRow['last_error_code']==='applicant_consent_withdrawn',
+        'withdrawal cancels undelivered renewal notices so a stale consent offer is never sent');
+    $pdo->prepare('UPDATE deployment_settings SET setting_json=:settings,version=version+1,updated_by=:actor,updated_at=UTC_TIMESTAMP() WHERE setting_key="model_agency.image_licence"')
+        ->execute(['settings'=>json_encode(['enabled'=>true,'policy_approved'=>true,'policy_version'=>'image-licence-policy-test-v1'],JSON_THROW_ON_ERROR),'actor'=>$adminId]);
+    try {
+        $nextStart=(new DateTimeImmutable($licenceTerms['ends_on'],new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+        $nextEnd=(new DateTimeImmutable($nextStart,new DateTimeZone('UTC')))->modify('+13 days')->format('Y-m-d');
+        $licences->createRenewalDraft($admin,$licenceId,$nextStart,$nextEnd,
+            'Attempt to renew after model withdrew the exact usage consent.',bin2hex(random_bytes(16)));
+        $assert(false,'agency cannot renew a specific licence after applicant consent withdrawal');
+    } catch(DomainException) {
+        $assert(true,'agency cannot renew a specific licence after applicant consent withdrawal');
+    }
+    $pdo->prepare('UPDATE deployment_settings SET setting_json=:settings,version=version+1,updated_by=:actor,updated_at=UTC_TIMESTAMP() WHERE setting_key="model_agency.image_licence"')
+        ->execute(['settings'=>json_encode(['enabled'=>false,'policy_approved'=>false,'policy_version'=>''],JSON_THROW_ON_ERROR),'actor'=>$adminId]);
     $submissionState=$pdo->prepare('SELECT status,invalidation_reason FROM model_casting_submissions WHERE id=:id');$submissionState->execute(['id'=>$submissionId]);$submissionStateRow=$submissionState->fetch(PDO::FETCH_ASSOC);
     $assert(is_array($submissionStateRow) && $submissionStateRow['status']==='invalidated' && $submissionStateRow['invalidation_reason']!=='Underlying image licence was revoked or expired.','licence revocation invalidates selected casting submissions and encrypts the reason');
 

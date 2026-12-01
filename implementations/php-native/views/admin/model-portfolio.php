@@ -48,6 +48,19 @@ $brandName=is_string($brandName??null)?$brandName:'Talyvane';
 <h3>Licence register</h3><?php if($licences===[]):?><div class="empty">No image usage licences have been created.</div><?php else:?>
 <?php foreach($licences as $licence):?><article class="record"><div><strong><?= $escape($licence['licence_reference']) ?></strong><p class="small"><?= $escape($licence['purpose']) ?> · <?= $escape($licence['territory_code']) ?></p><p class="small"><?= $escape($licence['starts_on']) ?>–<?= $escape($licence['ends_on']) ?></p></div><div><strong><?= $escape(strtoupper($licence['status'])) ?></strong><p class="small">Channels: <?= $escape(implode(', ',(array)json_decode((string)$licence['channels'],true))) ?> · Policy <?= $escape($licence['licence_policy_version']??'legacy') ?></p>
 <?php if($licence['status']==='draft'):?><form method="post" action="/admin/model-agency/portfolio/licences/<?= $escape($licence['id']) ?>/activate"><input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>"><div class="field"><label>External execution evidence reference</label><input name="execution_evidence_reference" pattern="private/model-licences/[A-Za-z0-9][A-Za-z0-9._/-]{10,180}" maxlength="200" required></div><label><input type="checkbox" name="confirm_external_execution" value="1" required> I verified the externally executed instrument.</label><p class="small">This records execution and sends the exact terms to the model for a separate decision. It does not activate the licence.</p><p><button class="button" type="submit">Offer to model for consent</button></p></form><?php endif;?>
+<?php if(!empty($licence['renewed_from_licence_id'])):?><p class="small">Renewal of licence <?= $escape(substr((string)$licence['renewed_from_licence_id'],0,8)) ?></p><?php endif;?>
+<?php if(in_array($licence['status'],['active','expired','revoked'],true)):?>
+<form method="post" action="/admin/model-agency/portfolio/licences/<?= $escape($licence['id']) ?>/renew">
+<input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
+<div class="grid">
+<div class="field"><label>Renewal starts on (after prior term)</label><input type="date" name="starts_on" required></div>
+<div class="field"><label>Renewal ends on</label><input type="date" name="ends_on" required></div>
+<div class="field full"><label>Renewal reason</label><input name="reason" minlength="20" maxlength="500" required placeholder="Explain why this licence is being renewed"></div>
+</div>
+<p class="small">Creates a new draft using the previous purpose, territory, channels, licensee and compensation. The prior licence remains unchanged. Fresh external execution and model consent are required.</p>
+<p><button class="button secondary" type="submit">Create renewal draft</button></p>
+</form>
+<?php endif;?>
 <?php if(in_array($licence['status'],['draft','active'],true)):?><form method="post" action="/admin/model-agency/portfolio/licences/<?= $escape($licence['id']) ?>/revoke"><input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>"><div class="field"><label>Revocation reason</label><input name="reason" minlength="20" maxlength="2000" required></div><label><input type="checkbox" name="confirm_revocation" value="1" required> Confirm revocation and invalidation of dependent casting submissions.</label><p><button class="button secondary" type="submit">Revoke licence</button></p></form><?php endif;?></div></article><?php endforeach;?><?php endif;?>
 </section>
 </main></body></html>
