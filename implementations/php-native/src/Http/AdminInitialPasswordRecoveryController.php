@@ -35,7 +35,11 @@ final class AdminInitialPasswordRecoveryController
             return $this->page('initial_recovery',['error'=>'Enter two different valid email addresses.'],422);
         }
 
-        $userId=$this->recovery?->begin($primaryEmail,$recoveryEmail,$request->ipAddress);
+        try {
+            $userId=$this->recovery?->begin($primaryEmail,$recoveryEmail,$request->ipAddress);
+        } catch (\\Throwable) {
+            $userId=null;
+        }
         $_SESSION['_admin_initial_password_recovery']=[
             'user_id'=>$userId,
             'email'=>$primaryEmail,
