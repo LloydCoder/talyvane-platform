@@ -84,6 +84,6 @@ $contentAssertions = runContentManagementIntegration($pdo);
 $editorialAssertions = runEditorialContentIntegration($pdo);
 $enquiryAssertions = runEnquiryIntegration($pdo);
 $auditAssertions = runAuditQueryIntegration($pdo);
-$recoveryAssertions = runSuperAdminRecoveryIntegration($pdo);
 $recoveryEnrollmentAssertions = runSuperAdminRecoveryEnrollmentIntegration($pdo);
+$recoveryAssertions = runSuperAdminRecoveryIntegration($pdo);
 fwrite(STDOUT, sprintf("Native PHP MySQL integration: %d migrations, %d installer-bootstrap assertions, %d membership assertions, %d safeguarding assertions, %d identity assertions, %d profile-media assertions, %d model-agency/privacy assertions, %d model-casting assertions, %d model-portfolio assertions, %d content-management assertions, %d editorial-content assertions, %d enquiry/CRM assertions and %d audit-query assertions and %d Super Admin recovery assertions and %d recovery enrollment/rotation assertions passed.\n", count($applied), $installerAssertions, $membershipAssertions, $safeguardingAssertions, $identityAssertions, $mediaAssertions, $modelAgencyAssertions, $modelCastingAssertions, $modelPortfolioAssertions, $contentAssertions, $editorialAssertions, $enquiryAssertions, $auditAssertions, $recoveryAssertions, $recoveryEnrollmentAssertions));
