@@ -103,6 +103,10 @@ function runSuperAdminBreakGlassIntegration(PDO $pdo): int
     $assert($adminVersion===51,'configuration invalidates previous Super Admin sessions');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM super_admin_recovery_events WHERE event_key="break_glass_guardians_configured"')->fetchColumn()===1,
         'configuration creates an attributable recovery event');
+    foreach($guardians as $guardian) {
+        $assert(!$verification->guardianEmailVerified($guardian['user_id'],$guardian['email']),
+            'verified guardian email proof cannot be replayed after configuration consumes it');
+    }
 
     try {
         $pdo->prepare('UPDATE users SET status="disabled" WHERE id=:id')->execute(['id'=>$guardians[0]['user_id']]);
