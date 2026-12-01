@@ -208,7 +208,7 @@ final class AdminModelPortfolioController
             return Response::redirect('/admin/model-agency/portfolio?licence=renewal-draft');
         } catch(InvalidArgumentException|DomainException $error) {
             return $this->index($request,$error->getMessage(),422);
-        } catch(\\Throwable) {
+        } catch(\Throwable) {
             return $this->index($request,'The image licence renewal could not be created securely.',503);
         }
     }
