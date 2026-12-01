@@ -140,6 +140,9 @@ final class ContentManagementService
                 if (!is_array($current)) {
                     throw new \DomainException('CMS page does not exist.');
                 }
+                if ((string)$current['locale'] !== $locale) {
+                    throw new \DomainException('A CMS page locale is immutable. Create a separate page revision for each translated locale.');
+                }
                 $currentLegalPolicy=self::legalPolicyKeyForSlug((string)$current['slug']);
                 $targetLegalPolicy=self::legalPolicyKeyForSlug($slug);
                 if (($currentLegalPolicy!==null || $targetLegalPolicy!==null) && $current['slug']!==$slug) {
@@ -149,10 +152,10 @@ final class ContentManagementService
                 $version = (int) $current['version'] + 1;
                 $before = ['slug'=>$current['slug'],'title'=>$current['title'],'version'=>(int) $current['version'],'published_version'=>$current['published_version'] === null ? null : (int) $current['published_version'],'status'=>$current['status']];
                 $this->pdo->prepare(
-                    'UPDATE site_pages SET slug = :slug,title = :title,locale = :locale,content = :content,
+                    'UPDATE site_pages SET slug = :slug,title = :title,content = :content,
                      meta_title = :meta_title,meta_description = :meta_description,version = :version,updated_by = :actor,updated_at = UTC_TIMESTAMP()
                      WHERE id = :id'
-                )->execute(['slug'=>$slug,'title'=>$title,'locale'=>$locale,'content'=>$content,'meta_title'=>$metaTitle,'meta_description'=>$metaDescription,'version'=>$version,'actor'=>$actor->id,'id'=>$id]);
+                )->execute(['slug'=>$slug,'title'=>$title,'content'=>$content,'meta_title'=>$metaTitle,'meta_description'=>$metaDescription,'version'=>$version,'actor'=>$actor->id,'id'=>$id]);
                 $this->savePageVersion($id,$version,$title,$content,$metaTitle,$metaDescription,$actor->id,$reason);
             }
             $this->audit->record($actor->id,'cms.page.saved','site_page',$id,$reason,$before,
@@ -333,6 +336,7 @@ final class ContentManagementService
     /** @return array<string,mixed>|null */
     public function publicPage(string $slug,string $locale): ?array
     {
+        $locale=LocaleTag::canonicalize($locale);
         $query = $this->pdo->prepare(
             'SELECT p.slug,p.locale,p.status,p.published_version AS version,p.published_at,
                     v.title,v.content,v.metadata_json
@@ -454,6 +458,7 @@ final class ContentManagementService
     /** @return list<array<string,mixed>> */
     public function publicNavigation(string $location,string $locale): array
     {
+        $locale=LocaleTag::canonicalize($locale);
         $query = $this->pdo->prepare(
             'SELECT n.id,n.parent_id,n.label,n.target_type,n.target_value,n.sort_order
              FROM navigation_items n
