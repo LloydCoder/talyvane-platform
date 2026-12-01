@@ -194,7 +194,16 @@ final class EmailVerificationService
                AND u.email_verified_at IS NOT NULL LIMIT 1'
         );
         $eligible->execute(['user'=>$userId,'email'=>$email]);
-        return $eligible->fetchColumn()!==false && $this->isVerified($userId,$email,'guardian_break_glass');
+        if ($eligible->fetchColumn()===false) return false;
+        $challenge=$this->pdo->prepare(
+            'SELECT verified_at FROM email_verification_challenges
+             WHERE user_id=:user AND email_address=:email AND purpose="guardian_break_glass"
+               AND superseded_at IS NULL ORDER BY created_at DESC LIMIT 1'
+        );
+        $challenge->execute(['user'=>$userId,'email'=>$email]);
+        $row=$challenge->fetch();
+        return is_array($row) && is_string($row['verified_at']) &&
+            strtotime($row['verified_at'].' UTC')>=time()-300;
     }
 
     public function bothAdminAddressesVerified(string $userId, string $primaryEmail, string $recoveryEmail): bool
