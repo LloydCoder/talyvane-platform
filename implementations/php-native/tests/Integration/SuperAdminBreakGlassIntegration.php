@@ -137,9 +137,9 @@ function runSuperAdminBreakGlassIntegration(PDO $pdo): int
         'clearing guardians is recorded in the recovery event ledger');
 
     $pdo->prepare('UPDATE admin_mfa_credentials SET last_accepted_counter=-1 WHERE user_id=:id')->execute(['id'=>$adminId]);
-    foreach($guardians as $guardian) {
+    foreach($guardians as $index=>$guardian) {
         $pdo->prepare('UPDATE admin_mfa_credentials SET last_accepted_counter=-1 WHERE user_id=:id')->execute(['id'=>$guardian['user_id']]);
-        $guardian['totp_code']=Totp::codeAt($guardian['secret'],time());
+        $guardians[$index]['totp_code']=Totp::codeAt($guardian['secret'],time());
     }
     $verifyGuardianEmails();
     $service->configureBreakGlass(
@@ -147,8 +147,9 @@ function runSuperAdminBreakGlassIntegration(PDO $pdo): int
         'Reconfigure two independent Owner recovery guardians',bin2hex(random_bytes(16))
     );
 
-    foreach($guardians as $guardian) {
+    foreach($guardians as $index=>$guardian) {
         $pdo->prepare('UPDATE admin_mfa_credentials SET last_accepted_counter=-1 WHERE user_id=:id')->execute(['id'=>$guardian['user_id']]);
+        $guardians[$index]['totp_code']=Totp::codeAt($guardian['secret'],time());
     }
     $verifyGuardianEmails();
     $newPassword='Break-Glass-New-Super-Admin-Password-934!';
