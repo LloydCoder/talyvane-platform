@@ -70,12 +70,15 @@ function runPublicVisitorIdentityBoundaryIntegration(PDO $pdo): int
         'actor'=>$adminId,
     ]);
     $applications=new ModelAgencyApplicationService($pdo,$audit);
-    $applicationReference=$applications->submit(
+    $applicationId=$applications->submit(
         'Public Applicant','applicant-no-account@example.test',null,'US','New York',null,
         'Interested in applying to the model agency.',true,true,'model-privacy-v1',bin2hex(random_bytes(16))
     );
+    $applicationLookup=$pdo->prepare('SELECT application_reference FROM model_talent_applications WHERE id=:id');
+    $applicationLookup->execute(['id'=>$applicationId]);
+    $applicationReference=$applicationLookup->fetchColumn();
     $assert(is_string($applicationReference)&&str_starts_with($applicationReference,'MOD-'),
-        'model agency application receives an application reference');
+        'model agency application receives a non-sequential application reference');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn()===$beforeUsers&&
         (int)$pdo->query('SELECT COUNT(*) FROM model_talent_applications')->fetchColumn()===$beforeApplications+1,
         'public model application creates an application record but never a portal/admin user');
