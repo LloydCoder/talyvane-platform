@@ -69,7 +69,7 @@ final class EmailVerificationService
             );
             $eligibility->execute(['user'=>$userId,'email'=>$email]);
             if ($eligibility->fetchColumn()===false) {
-                throw new \\DomainException('Initial Super Admin password recovery is not available for this account.');
+                throw new \DomainException('Initial Super Admin password recovery is not available for this account.');
             }
         }
         if ($purpose === 'guardian_break_glass') {
