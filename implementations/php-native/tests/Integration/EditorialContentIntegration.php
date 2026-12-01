@@ -2,6 +2,13 @@
 declare(strict_types=1);
 
 use Talyvane\Application\Content\EditorialContentService;
+use Talyvane\Application\Globalization\PublicLocaleService;
+use Talyvane\Http\ViewRenderer;
+use Talyvane\Http\Router;
+use Talyvane\Http\Request;
+use Talyvane\Http\PublicSiteController;
+use Talyvane\Application\Discovery\DiscoveryService;
+use Talyvane\Application\SEO\PublicSitemapService;
 use Talyvane\Infrastructure\Audit\AuditLogger;
 use Talyvane\Security\Principal;
 
@@ -160,6 +167,74 @@ function runEditorialContentIntegration(PDO $pdo): int
     } catch (InvalidArgumentException) {
         $assert(true,'malformed BCP 47 locale tags cannot be stored');
     }
+
+
+    $publicLocales=new PublicLocaleService($pdo);
+    $availableLocales=$publicLocales->availableLocales();
+    $assert($publicLocales->defaultLocale()==='en' && in_array('zh-Hant-TW',$availableLocales,true),
+        'public locale catalog combines the deployment default with currently published locale content');
+    $assert($publicLocales->resolve(null,'zh-Hant-TW, en;q=0.5')==='zh-Hant-TW' &&
+        $publicLocales->resolve('fr-FR','en')==='fr-FR',
+        'explicit localized routes take precedence while root routes negotiate Accept-Language');
+    $assert($publicLocales->fallbackLocales('zh-Hant-TW')===['zh-Hant-TW','zh-Hant','zh','en'] &&
+        $publicLocales->localizedPath('/pages/privacy','zh-Hant-TW')==='/l/zh-hant-tw/pages/privacy',
+        'public locale context exposes deterministic fallback and stable lowercase URL prefixes');
+
+
+    $views=new ViewRenderer(dirname(__DIR__,2).'/views');
+    $sitemap=new PublicSitemapService($pdo,new DiscoveryService($pdo),'https://example.test',$publicLocales);
+    $publicController=new PublicSiteController($pdo,$views,$sitemap,$service,$publicLocales);
+    $localizedSitemap=$sitemap->xml();
+    $assert(str_contains($localizedSitemap,'https://example.test/l/zh-hant-tw') &&
+        str_contains($localizedSitemap,'https://example.test/l/zh-hant-tw/pages/welcome') &&
+        str_contains($localizedSitemap,'https://example.test/l/zh-hant-tw/faqs'),
+        'XML sitemap exposes published localized homepage, CMS page and FAQ routes');
+    $localizedPageResponse=$publicController->page(
+        new Request('GET','/l/zh-hant-tw/pages/welcome',['accept-language'=>'en']),
+        ['locale'=>'zh-hant-tw','slug'=>'welcome']
+    );
+    $assert($localizedPageResponse->status===200 &&
+        str_contains($localizedPageResponse->body,'<html lang="zh-Hant-TW">') &&
+        str_contains($localizedPageResponse->body,'https://example.test/l/zh-hant-tw/pages/welcome') &&
+        ($localizedPageResponse->headers['content-language']??null)==='zh-Hant-TW',
+        'localized CMS routes render the selected language, canonical URL and Content-Language metadata');
+    $localizedRouter=new Router();
+    $localizedRouter->add('GET','/l/{locale}/pages/{slug}',static fn(Request $request,array $params): \Talyvane\Http\Response =>
+        $publicController->page($request,$params)
+    );
+    $routedPageResponse=$localizedRouter->dispatch(
+        new Request('GET','/l/zh-hant-tw/pages/welcome',['accept-language'=>'en'])
+    );
+    $assert($routedPageResponse->status===200 && str_contains($routedPageResponse->body,'歡迎來到我們的服務。'),
+        'locale-prefixed route parameters reach the localized CMS page handler');
+
+    $fallbackPageResponse=$publicController->page(
+        new Request('GET','/l/fr-fr/pages/privacy',['accept-language'=>'fr-FR']),
+        ['locale'=>'fr-fr','slug'=>'privacy']
+    );
+    $assert($fallbackPageResponse->status===200 &&
+        str_contains($fallbackPageResponse->body,'<html lang="en">') &&
+        str_contains($fallbackPageResponse->body,'https://example.test/pages/privacy') &&
+        ($fallbackPageResponse->headers['content-language']??null)==='en',
+        'localized CMS pages fall back to the deployment default and canonicalize to the actual published language');
+    $invalidLocaleResponse=$publicController->page(
+        new Request('GET','/l/en--US/pages/privacy'),
+        ['locale'=>'en--US','slug'=>'privacy']
+    );
+    $assert($invalidLocaleResponse->status===404,'malformed locale path segments are rejected');
+
+    $negotiatedFaqResponse=$publicController->faqs(new Request('GET','/faqs',['accept-language'=>'zh-Hant-TW, en;q=0.5']));
+    $assert($negotiatedFaqResponse->status===200 &&
+        str_contains($negotiatedFaqResponse->body,'<html lang="zh-Hant-TW">') &&
+        str_contains($negotiatedFaqResponse->body,'使用哪種方式聯絡？') &&
+        ($negotiatedFaqResponse->headers['vary']??null)==='Accept-Language',
+        'root FAQ routes negotiate Accept-Language and advertise cache variance');
+    $negotiatedHomeResponse=$publicController->home(new Request('GET','/',['accept-language'=>'zh-Hant-TW, en;q=0.5']));
+    $assert($negotiatedHomeResponse->status===200 &&
+        str_contains($negotiatedHomeResponse->body,'<html lang="zh-Hant-TW">') &&
+        str_contains($negotiatedHomeResponse->body,'https://example.test/l/zh-hant-tw') &&
+        ($negotiatedHomeResponse->headers['vary']??null)==='Accept-Language',
+        'root homepage negotiates the visitor language and exposes a canonical localized URL');
 
     return $assertions;
 }
