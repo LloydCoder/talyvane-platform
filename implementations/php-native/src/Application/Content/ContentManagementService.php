@@ -170,7 +170,7 @@ final class ContentManagementService
     ): void {
         Authorization::require($reviewer,'site.content.manage',true);
         if (!$reviewer->hasRole('owner') && !$reviewer->hasRole('super_admin')) {
-            throw new \\DomainException('Only an Owner or Super Admin can record legal policy review.');
+            throw new \DomainException('Only an Owner or Super Admin can record legal policy review.');
         }
         $policyMap=[
             'privacy_notice'=>'privacy',
@@ -184,11 +184,11 @@ final class ContentManagementService
         $reason=trim($reason);
         if ($pageVersion<1 || !isset($policyMap[$policyKey]) ||
             strlen($evidenceReference)<8 || strlen($evidenceReference)>200 ||
-            preg_match('/^[A-Za-z0-9][A-Za-z0-9._:\\/-]*$/D',$evidenceReference)!==1 ||
+            preg_match('/^[A-Za-z0-9][A-Za-z0-9._:\/-]*$/D',$evidenceReference)!==1 ||
             strlen($reason)<20 || strlen($reason)>500 ||
-            preg_match('/[\\x00-\\x1F\\x7F]/',$reason)===1 ||
+            preg_match('/[\x00-\x1F\x7F]/',$reason)===1 ||
             strlen($requestId)<16 || strlen($requestId)>64) {
-            throw new \\InvalidArgumentException('Legal policy approval details are invalid.');
+            throw new \InvalidArgumentException('Legal policy approval details are invalid.');
         }
         $this->pdo->beginTransaction();
         try {
@@ -196,7 +196,7 @@ final class ContentManagementService
             $pageQuery->execute(['id'=>$pageId]);
             $page=$pageQuery->fetch();
             if (!is_array($page) || $page['slug']!==$policyMap[$policyKey] || (int)$page['version']!==$pageVersion) {
-                throw new \\DomainException('Legal policy approval must reference the exact current version of its matching policy page.');
+                throw new \DomainException('Legal policy approval must reference the exact current version of its matching policy page.');
             }
             $authorQuery=$this->pdo->prepare(
                 'SELECT changed_by FROM site_page_versions WHERE page_id=:page AND version=:version LIMIT 1'
@@ -204,7 +204,7 @@ final class ContentManagementService
             $authorQuery->execute(['page'=>$pageId,'version'=>$pageVersion]);
             $authorId=$authorQuery->fetchColumn();
             if (!is_string($authorId) || hash_equals($authorId,$reviewer->id)) {
-                throw new \\DomainException('A different authorised reviewer must approve the legal policy version.');
+                throw new \DomainException('A different authorised reviewer must approve the legal policy version.');
             }
             $this->pdo->prepare(
                 'INSERT INTO site_legal_policy_approvals
@@ -218,7 +218,7 @@ final class ContentManagementService
                 $reason,null,['page_id'=>$pageId,'page_version'=>$pageVersion,'evidence_reference'=>$evidenceReference],
                 $requestId,'legal-policy-approval-v1');
             $this->pdo->commit();
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $error;
         }
@@ -265,7 +265,7 @@ final class ContentManagementService
                 );
                 $approval->execute(['page'=>$pageId,'version'=>$version,'policy'=>$requiredPolicy]);
                 if ($approval->fetchColumn()===false) {
-                    throw new \\DomainException('This legal policy version requires independent review approval before publication.');
+                    throw new \DomainException('This legal policy version requires independent review approval before publication.');
                 }
             }
             if ($publishedVersion === $version) {
@@ -390,7 +390,7 @@ final class ContentManagementService
                 throw new \DomainException('Navigation page targets must reference a published page in the selected locale.');
             }
         } elseif (!str_starts_with($targetValue,'/') || str_starts_with($targetValue,'//') ||
-            str_contains($targetValue,'..') || str_contains($targetValue,'\\') ||
+            str_contains($targetValue,'..') || str_contains($targetValue,'\') ||
             preg_match('/[\r\n\x00-\x1F]/',$targetValue) === 1) {
             throw new \InvalidArgumentException('Internal navigation targets must be safe root-relative paths.');
         }
