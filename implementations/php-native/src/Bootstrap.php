@@ -207,7 +207,7 @@ final class Bootstrap
         $publicRoot = (string) ($config['paths']['document_root'] ?? ($_SERVER['DOCUMENT_ROOT'] ?? ''));
         $mediaStorage = new PrivateMediaStorage((string) ($config['paths']['storage'] ?? ''),$publicRoot);
         $profileMedia = new ProfileMediaService($pdo,$mediaStorage,$discovery,$audit,$membershipEntitlements);
-        $publicDiscovery = new PublicDiscoveryController($discovery,$views,$authentication,$sitemap,$editorialContent,$publicLocales);
+        $publicDiscovery = new PublicDiscoveryController($discovery,$views,$authentication,$sitemap,$editorialContent);
         $adminAuth = new AdminAuthController($authentication, $passwords, $contentManagement, $views);
         $adminInitialRecovery = new \Talyvane\Http\AdminInitialPasswordRecoveryController($initialAdminRecovery,$views,$brandName);
         $adminAudit = new AdminAuditController($authentication, new AuditQueryService($pdo), $views, (string) ($contentManagement->publicBrand()['brand_name'] ?? 'Talyvane'));
