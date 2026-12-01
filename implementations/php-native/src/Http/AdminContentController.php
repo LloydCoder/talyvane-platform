@@ -131,6 +131,29 @@ final class AdminContentController
         }
     }
 
+    public function reviewLegalPolicy(Request $request,array $params): Response
+    {
+        $principal=$this->principal();
+        if ($principal instanceof Response) return $principal;
+        if (!Csrf::verify($this->field($request,'_csrf'))) {
+            return $this->editError($params,'Your session expired. Refresh this page and try again.',419,$request);
+        }
+        $id=(string)($params['id']??'');
+        if (!$this->validUuid($id)) return Response::html('Not Found',404);
+        try {
+            $this->content->approveLegalPolicyVersion(
+                $principal,$id,(int)$this->field($request,'page_version'),
+                $this->field($request,'policy_key'),$this->field($request,'evidence_reference'),
+                $this->field($request,'reason'),$request->requestId
+            );
+            return Response::redirect('/admin/content/'.rawurlencode($id));
+        } catch (InvalidArgumentException|DomainException $error) {
+            return $this->editError(['id'=>$id],$error->getMessage(),422,$request);
+        } catch (PDOException $error) {
+            return $this->editError(['id'=>$id],'The legal review could not be recorded. Check whether this version already has an approval.',409,$request);
+        }
+    }
+
     private function principal(): Principal|Response
     {
         SessionManager::start();
@@ -189,7 +212,22 @@ final class AdminContentController
     {
         $payload = $data + [
             'mode'=>$mode,'brandName'=>$this->content->publicBrand()['brand_name'],'csrf'=>Csrf::issue(),'error'=>'','pages'=>[],'page'=>[],
+            'legalApproval'=>null,'legalPolicyKey'=>null,
         ];
+        $page=$payload['page'];
+        if ($mode==='edit' && is_array($page) && is_string($page['id']??null) && $page['id']!=='') {
+            $slug=(string)($page['slug']??'');
+            $policyMap=[
+                'privacy'=>'privacy_notice','terms'=>'terms_of_service',
+                'model-applicant-privacy'=>'model_applicant_privacy',
+                'model-adult-eligibility'=>'model_adult_eligibility',
+                'safeguarding-policy'=>'safeguarding_policy','consent-policy'=>'consent_policy',
+            ];
+            $payload['legalPolicyKey']=$policyMap[$slug]??null;
+            if ($payload['legalPolicyKey']!==null) {
+                $payload['legalApproval']=$this->content->legalPolicyApproval($page['id'],(int)($page['version']??1));
+            }
+        }
         $body = $this->views->render('admin/content', $payload);
         return new Response($body, $status, [
             'content-type'=>'text/html; charset=utf-8',
