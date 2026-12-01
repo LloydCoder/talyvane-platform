@@ -169,7 +169,7 @@ final class Bootstrap
                 );
                 $registration = new UserRegistrationService($pdo, $emailVerification, $rateLimiter, $audit);
                 $recovery = new AccountRecoveryService($pdo, $emailVerification, $rateLimiter, $audit);
-                $initialAdminRecovery = new \Talyvane\Application\\Identity\\InitialSuperAdminPasswordRecoveryService($pdo,$emailVerification,$mailer,$rateLimiter,$audit);
+                $initialAdminRecovery = new \Talyvane\Application\Identity\InitialSuperAdminPasswordRecoveryService($pdo,$emailVerification,$mailer,$rateLimiter,$audit);
                 $modelApplicantRights = new ModelApplicantRightsService($pdo, $mailer, $rateLimiter, $audit, hash_hmac('sha256', 'talyvane-model-applicant-rights-v1', $config['app_key']));
                 $portalPrivacyRights = new \Talyvane\Application\Identity\PortalPrivacyRightsService($pdo,$mailer,$rateLimiter,$audit,new SecretBox($config['app_key']),hash_hmac('sha256','talyvane-portal-privacy-rights-v1',$config['app_key']));
             } catch (\InvalidArgumentException) {
@@ -207,7 +207,7 @@ final class Bootstrap
         $profileMedia = new ProfileMediaService($pdo,$mediaStorage,$discovery,$audit,$membershipEntitlements);
         $publicDiscovery = new PublicDiscoveryController($discovery,$views,$authentication,$sitemap,$editorialContent);
         $adminAuth = new AdminAuthController($authentication, $passwords, $contentManagement, $views);
-        $adminInitialRecovery = new \Talyvane\Http\\AdminInitialPasswordRecoveryController($initialAdminRecovery,$views,$brandName);
+        $adminInitialRecovery = new \Talyvane\Http\AdminInitialPasswordRecoveryController($initialAdminRecovery,$views,$brandName);
         $adminAudit = new AdminAuditController($authentication, new AuditQueryService($pdo), $views, (string) ($contentManagement->publicBrand()['brand_name'] ?? 'Talyvane'));
         $adminContent = new AdminContentController($pdo, $authentication, $contentManagement, $views);
         $adminFaqs = new AdminFaqController($authentication,$editorialContent,$views,$brandName);
