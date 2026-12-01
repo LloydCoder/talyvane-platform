@@ -174,7 +174,7 @@ final class ContentManagementService
         string $evidenceReference,string $reason,string $requestId
     ): void {
         Authorization::require($reviewer,'site.content.manage',true);
-        if (!$reviewer->hasRole('owner') && !$reviewer->hasRole('super_admin')) {
+        if (!$reviewer->hasOnlyRole('owner') && !$reviewer->hasOnlyRole('super_admin')) {
             throw new \DomainException('Only an Owner or Super Admin can record legal policy review.');
         }
         $policyMap=[
