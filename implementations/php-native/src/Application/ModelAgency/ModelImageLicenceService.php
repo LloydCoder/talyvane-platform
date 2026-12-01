@@ -124,15 +124,15 @@ final class ModelImageLicenceService
         $this->assertFeature();
         $this->assertRequestId($requestId);
         $reason=trim($reason);
-        if (strlen($reason)<20 || strlen($reason)>500 || preg_match('/[\\x00-\\x1F\\x7F]/',$reason)===1) {
-            throw new \\InvalidArgumentException('A renewal reason between 20 and 500 characters is required.');
+        if (strlen($reason)<20 || strlen($reason)>500 || preg_match('/[\x00-\x1F\x7F]/',$reason)===1) {
+            throw new \InvalidArgumentException('A renewal reason between 20 and 500 characters is required.');
         }
         $fingerprint=hash('sha256',$requestId);
         $this->pdo->beginTransaction();
         try {
             $prior=$this->lockRow('model_image_licences',$priorLicenceId);
             if (!in_array($prior['status'],['active','expired','revoked'],true)) {
-                throw new \\DomainException('Only an active, expired or revoked image licence can be renewed.');
+                throw new \DomainException('Only an active, expired or revoked image licence can be renewed.');
             }
             $existing=$this->pdo->prepare(
                 'SELECT id FROM model_image_licences WHERE renewal_request_fingerprint=:fingerprint LIMIT 1 FOR UPDATE'
@@ -144,7 +144,7 @@ final class ModelImageLicenceService
                 return $existingId;
             }
             if (!is_string($prior['ends_on']) || $startsOn<=$prior['ends_on']) {
-                throw new \\InvalidArgumentException('A renewal must start after the prior licence end date.');
+                throw new \InvalidArgumentException('A renewal must start after the prior licence end date.');
             }
 
             $terms=$this->termsFromLicence($prior);
@@ -201,7 +201,7 @@ final class ModelImageLicenceService
                 $requestId,'model-image-licence-renewal-v1');
             $this->pdo->commit();
             return $id;
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $error;
         }
