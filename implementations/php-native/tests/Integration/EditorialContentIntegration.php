@@ -122,5 +122,44 @@ function runEditorialContentIntegration(PDO $pdo): int
     } catch (InvalidArgumentException) {
         $assert(true,'testimonial publication records require a consent reference');
     }
+
+    $localizedFaqId=$service->saveFaq(
+        $admin,null,'使用哪種方式聯絡？','請使用已驗證的聯絡表單。','zh-hant-tw',
+        'general',20,'Create script-specific localized FAQ',bin2hex(random_bytes(16))
+    );
+    $localizedFaq=$service->faq($localizedFaqId);
+    $assert(is_array($localizedFaq) && $localizedFaq['locale']==='zh-Hant-TW',
+        'CMS editorial records persist canonical BCP 47 script and region casing');
+    $service->publishFaq($admin,$localizedFaqId,'Publish Traditional Chinese FAQ',bin2hex(random_bytes(16)));
+    $publicLocalizedFaqs=$service->publicFaqs('zh-hant-tw');
+    $assert(count($publicLocalizedFaqs)===1 && $publicLocalizedFaqs[0]['locale']==='zh-Hant-TW',
+        'public editorial projections accept and normalize full BCP 47 script-region tags');
+
+    $localizedGuideId=$service->saveDestinationGuide(
+        $admin,null,$destinationId,'拉各斯指南','經審核的目的地資訊。','zh-hant-tw',
+        '拉各斯指南','拉各斯旅遊指南。','Create Traditional Chinese destination guide',bin2hex(random_bytes(16))
+    );
+    $service->publishDestinationGuide($admin,$localizedGuideId,'Publish localized destination guide',bin2hex(random_bytes(16)));
+    $localizedGuide=$service->publicDestinationGuide($destinationId,'zh-hant-tw');
+    $assert(is_array($localizedGuide) && $localizedGuide['locale']==='zh-Hant-TW',
+        'destination guide publication preserves a canonical script-specific locale');
+
+    $localizedTestimonialId=$service->saveTestimonial(
+        $admin,null,'客戶','服務過程清晰而專業。','zh-hant-tw',
+        'consent-record-zh-2026-001',20,'Record localized testimonial consent',bin2hex(random_bytes(16))
+    );
+    $service->publishTestimonial($admin,$localizedTestimonialId,'Publish localized testimonial',bin2hex(random_bytes(16)));
+    $localizedTestimonials=$service->publicTestimonials('zh-hant-tw');
+    $assert(count($localizedTestimonials)===1 && $localizedTestimonials[0]['locale']==='zh-Hant-TW',
+        'consented testimonials support canonical script-specific BCP 47 locale tags');
+
+    try {
+        $service->saveFaq($admin,null,'Malformed locale','No publication','en--US','general',0,
+            'Reject malformed BCP 47 tag',bin2hex(random_bytes(16)));
+        $assert(false,'malformed BCP 47 locale tags cannot be stored');
+    } catch (InvalidArgumentException) {
+        $assert(true,'malformed BCP 47 locale tags cannot be stored');
+    }
+
     return $assertions;
 }
