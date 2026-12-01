@@ -173,6 +173,49 @@ This implementation adopts relevant recovery patterns from [NIST SP 800-63B-4, S
 
 The 64-character recovery key exceeds the NIST 64-bit minimum for saved recovery codes. The password plus saved recovery key follows one of the NIST AAL2 recovery method patterns. This is an implementation reference, not an AAL2 or NIST conformance claim: the full platform has not undergone an independent digital-identity assessment, and phishing-resistant authentication and identity-proofing controls remain separate work.
 
+## Native PHP deployment — enrollment and recovery-contact rotation
+
+The native implementation provides the same recovery enrollment and contact-rotation operations through a private CLI script. Run as the private application owner from a trusted cPanel Terminal session:
+
+```bash
+php /home/CPANEL_USER/talyvane-app/bin/manage-super-admin-recovery.php enroll
+php /home/CPANEL_USER/talyvane-app/bin/manage-super-admin-recovery.php rotate
+```
+
+Both operations require the current Super Admin password, fresh verification codes delivered separately to the primary and proposed recovery mailboxes, and a current non-replayed TOTP code. Rotation also notifies the old recovery mailbox. The script rejects non-interactive input and fails closed unless it can disable terminal echo; secrets and verification codes are not command-line arguments. The offline key is displayed once in the initiating terminal. Store it in an approved offline secret vault.
+
+## Native PHP deployment — two-owner break-glass governance
+
+Configure this while the designated Super Admin still has the current password, MFA and verified recovery contacts:
+
+```bash
+php /home/CPANEL_USER/talyvane-app/bin/manage-super-admin-break-glass.php configure
+```
+
+Configuration requires the Super Admin's password and TOTP plus exactly two distinct active, verified Owner accounts. Each Owner must independently provide their own password, TOTP and a fresh one-time email code delivered to their verified mailbox. Guardian mailboxes must differ from each other and from both Super Admin notification addresses. Guardian passwords and authenticator secrets must be distinct. A reason is recorded and notices are sent to all affected addresses before the database transaction commits.
+
+To remove the current assignment while the Super Admin can still authenticate:
+
+```bash
+php /home/CPANEL_USER/talyvane-app/bin/manage-super-admin-break-glass.php clear
+```
+
+This requires the current Super Admin password and non-replayed TOTP, records a reason, invalidates prior administrator sessions and notifies the Super Admin primary/recovery addresses and both guardians. The recovery path remains unavailable until two new Owners are configured.
+
+When both the Super Admin password and offline recovery key are lost:
+
+```bash
+php /home/CPANEL_USER/talyvane-app/bin/manage-super-admin-break-glass.php recover
+```
+
+Both configured Owners must authenticate independently using their own password, TOTP and fresh email verification code. The operation rechecks guardian slot assignments, roles, account status, email verification, MFA state, password independence and authenticator-secret independence under database locks. It requires a new strong Super Admin password and a reason. A successful operation rotates the offline recovery key, clears the lost Super Admin MFA factor and recovery codes, increments the session version, invalidates remember tokens and pending challenges, notifies all four addresses, records the event and displays the new key once. Both guardians remain assigned; after the Super Admin signs in and re-enrols MFA, they can continue as the configured custodians.
+
+The native database guards prevent an assigned guardian from being deactivated, losing the Owner role, disabling/deleting their MFA credential, or having the guardian identity/slot mutated while assigned. Clear the assignment through the controlled CLI command before changing those properties. The database foreign key prevents deleting an assigned guardian account. Each guardian email proof is bound to the current active Owner and can be claimed by only one break-glass action; new codes supersede previous challenges. The database stores only the challenge hash and timestamps, not the plaintext email code.
+
+Set `TALYVANE_CONFIG` to the exact private `config/app.php` path if the cPanel account has more than one Talyvane installation. The script validates that the config resides below the account's private `.talyvane/talyvane/` directory and has owner-only permissions. The script requires an interactive terminal with `stty`; if safe hidden input is unavailable, it refuses to proceed. Never run these scripts through a browser, cron, web shell or a captured CI terminal.
+
+**Native dual-control boundary:** the configured workflow is 2-of-2, not 2-of-3. Loss of either guardian prevents recovery until the Super Admin can authenticate and clear/reconfigure the assignment. The software cannot prove that two Owner accounts are controlled by two different humans. The deployment owner must designate independent custodians, prohibit credential sharing, verify identities out of band and ensure no single person controls both mailboxes. This is not independent identity proofing or a NIST certification.
+
 ## Operational requirements
 
 - SMTP must deliver to both verified addresses.

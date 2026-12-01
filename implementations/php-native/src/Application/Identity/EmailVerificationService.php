@@ -11,7 +11,7 @@ use Talyvane\Installer\SetupKey;
 
 final class EmailVerificationService
 {
-    private const PURPOSES = ['account_primary','account_recovery','admin_primary','admin_recovery','privacy_rights'];
+    private const PURPOSES = ['account_primary','account_recovery','admin_primary','admin_recovery','privacy_rights','guardian_break_glass'];
 
     public function __construct(
         private PDO $pdo,
@@ -46,6 +46,19 @@ final class EmailVerificationService
         }
         if ($purpose === 'admin_recovery' && hash_equals($primary, $email)) {
             throw new \DomainException('Super Admin recovery email must be distinct from the primary address.');
+        }
+        if ($purpose === 'guardian_break_glass') {
+            $guardian=$this->pdo->prepare(
+                'SELECT 1 FROM users u
+                 INNER JOIN user_roles r ON r.user_id=u.id AND r.role_key="owner"
+                 INNER JOIN admin_mfa_credentials m ON m.user_id=u.id AND m.enabled_at IS NOT NULL
+                 WHERE u.id=:user AND LOWER(u.email)=:email AND u.status="active"
+                   AND u.email_verified_at IS NOT NULL LIMIT 1'
+            );
+            $guardian->execute(['user'=>$userId,'email'=>$email]);
+            if ($guardian->fetchColumn()===false) {
+                throw new \DomainException('Break-glass email verification requires an active, verified Owner with enabled MFA.');
+            }
         }
         if ($purpose === 'admin_primary' || $purpose === 'admin_recovery') {
             $bootstrap = $this->pdo->prepare('SELECT 1 FROM super_admin_bootstrap_challenges WHERE singleton_id = 1 AND user_id = :user AND ((primary_email = :primary_email) OR (recovery_email = :recovery_email)) AND activated_at IS NULL AND expires_at > UTC_TIMESTAMP()');
@@ -167,6 +180,53 @@ final class EmailVerificationService
             }
             throw $error;
         }
+    }
+
+    public function guardianEmailVerified(string $userId,string $email): bool
+    {
+        $email=strtolower(trim($email));
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)) return false;
+        $eligible=$this->pdo->prepare(
+            'SELECT 1 FROM users u
+             INNER JOIN user_roles r ON r.user_id=u.id AND r.role_key="owner"
+             INNER JOIN admin_mfa_credentials m ON m.user_id=u.id AND m.enabled_at IS NOT NULL
+             WHERE u.id=:user AND LOWER(u.email)=:email AND u.status="active"
+               AND u.email_verified_at IS NOT NULL LIMIT 1'
+        );
+        $eligible->execute(['user'=>$userId,'email'=>$email]);
+        if ($eligible->fetchColumn()===false) return false;
+        $challenge=$this->pdo->prepare(
+            'SELECT verified_at FROM email_verification_challenges
+             WHERE user_id=:user AND email_address=:email AND purpose="guardian_break_glass"
+               AND superseded_at IS NULL AND claimed_at IS NULL ORDER BY created_at DESC LIMIT 1'
+        );
+        $challenge->execute(['user'=>$userId,'email'=>$email]);
+        $row=$challenge->fetch();
+        return is_array($row) && is_string($row['verified_at']) &&
+            strtotime($row['verified_at'].' UTC')>=time()-300;
+    }
+
+    public function claimGuardianEmailVerification(string $userId,string $email): bool
+    {
+        $email=strtolower(trim($email));
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)) return false;
+        $eligible=$this->pdo->prepare(
+            'SELECT 1 FROM users u
+             INNER JOIN user_roles r ON r.user_id=u.id AND r.role_key="owner"
+             INNER JOIN admin_mfa_credentials m ON m.user_id=u.id AND m.enabled_at IS NOT NULL
+             WHERE u.id=:user AND LOWER(u.email)=:email AND u.status="active"
+               AND u.email_verified_at IS NOT NULL LIMIT 1'
+        );
+        $eligible->execute(['user'=>$userId,'email'=>$email]);
+        if ($eligible->fetchColumn()===false) return false;
+        $claim=$this->pdo->prepare(
+            'UPDATE email_verification_challenges SET claimed_at=UTC_TIMESTAMP()
+             WHERE user_id=:user AND email_address=:email AND purpose="guardian_break_glass"
+               AND superseded_at IS NULL AND claimed_at IS NULL AND verified_at IS NOT NULL
+               AND verified_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 5 MINUTE)'
+        );
+        $claim->execute(['user'=>$userId,'email'=>$email]);
+        return $claim->rowCount()===1;
     }
 
     public function bothAdminAddressesVerified(string $userId, string $primaryEmail, string $recoveryEmail): bool
