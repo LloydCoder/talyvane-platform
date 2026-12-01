@@ -5,12 +5,15 @@ $screen = is_string($screen ?? null) ? $screen : 'login';
 $brandName = is_string($brandName ?? null) && $brandName !== '' ? $brandName : 'Talyvane';
 $csrf = is_string($csrf ?? null) ? $csrf : '';
 $error = is_string($error ?? null) ? $error : '';
+$status = is_string($status ?? null) ? $status : '';
 $email = is_string($email ?? null) ? $email : '';
 $secret = is_string($secret ?? null) ? $secret : '';
 $recoveryCodes = is_array($recoveryCodes ?? null) ? $recoveryCodes : [];
 $roles = is_array($roles ?? null) ? $roles : [];
 $titles = [
     'login' => ['Administrator access', 'A private workspace for the people responsible for the agency.'],
+    'initial_recovery' => ['Recover initial access', 'Reset the initial Super Admin password only after verifying both registered administrator email addresses.'],
+    'initial_recovery_verify' => ['Verify both addresses', 'Enter the two separate codes and choose a new strong password.'],
     'mfa' => ['Verify your identity', 'Enter the current code from your authenticator, or use one recovery code.'],
     'first_login' => ['Secure your account', 'Replace the initial password before administrator access can be granted.'],
     'mfa_setup' => ['Set up two-factor authentication', 'Add this account to an authenticator app, then confirm a current six-digit code.'],
@@ -53,6 +56,7 @@ main{display:grid;place-items:center;padding:clamp(24px,6vw,88px)}.panel{width:m
   <h1 id="page-title"><?= $escape($heading) ?></h1>
   <p class="intro"><?= $escape($description) ?></p>
   <?php if ($error !== ''): ?><div class="error" role="alert"><?= $escape($error) ?></div><?php endif; ?>
+  <?php if ($status !== ''): ?><p class="hint" role="status"><?= $escape($status) ?></p><?php endif; ?>
 
   <?php if ($screen === 'login'): ?>
   <form method="post" action="/admin/login" autocomplete="on">
@@ -61,6 +65,26 @@ main{display:grid;place-items:center;padding:clamp(24px,6vw,88px)}.panel{width:m
     <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Enter your password"></div>
     <button class="button" type="submit">Continue securely</button>
   </form>
+  <p class="hint" style="margin-top:18px"><a href="/admin/first-login/recover" style="color:var(--gold-dark)">Lost the initial Super Admin password?</a></p>
+  <?php elseif ($screen === 'initial_recovery'): ?>
+  <form method="post" action="/admin/first-login/recover" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
+    <div class="field"><label for="email">Primary Super Admin email</label><input id="email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="admin@agency.com"></div>
+    <div class="field"><label for="recovery_email">Registered recovery email</label><input id="recovery_email" name="recovery_email" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="recovery@agency.com"></div>
+    <p class="hint">This recovery route is available only before the designated Super Admin completes first-login MFA enrolment. The response is the same whether or not the account is eligible.</p>
+    <button class="button" type="submit">Send verification codes</button>
+  </form>
+  <p class="hint"><a href="/admin/login">Return to administrator sign in</a></p>
+  <?php elseif ($screen === 'initial_recovery_verify'): ?>
+  <form method="post" action="/admin/first-login/recover/verify" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
+    <div class="field"><label for="primary_code">Code sent to the primary administrator email</label><input id="primary_code" name="primary_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"></div>
+    <div class="field"><label for="recovery_code">Code sent to the registered recovery email</label><input id="recovery_code" name="recovery_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"></div>
+    <div class="field"><label for="password">New Super Admin password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="14" maxlength="200" required><span class="hint">At least 14 characters with lowercase, uppercase, number and symbol characters.</span></div>
+    <div class="field"><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" minlength="14" maxlength="200" required></div>
+    <button class="button" type="submit">Recover initial password</button>
+  </form>
+  <p class="hint"><a href="/admin/first-login/recover">Start again and request new codes</a></p>
   <?php elseif ($screen === 'mfa'): ?>
   <form method="post" action="/admin/mfa">
     <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
