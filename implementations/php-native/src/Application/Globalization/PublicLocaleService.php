@@ -28,12 +28,12 @@ final class PublicLocaleService
     {
         $locales=[];
         $queries=[
-            'SELECT locale FROM site_pages WHERE status="published" AND published_version IS NOT NULL',
-            'SELECT v.locale FROM site_faqs f JOIN site_faq_versions v ON v.faq_id=f.id AND v.version=f.published_version WHERE f.status="published" AND f.published_version IS NOT NULL',
-            'SELECT v.locale FROM destination_guides g JOIN destination_guide_versions v ON v.guide_id=g.id AND v.version=g.published_version WHERE g.status="published" AND g.published_version IS NOT NULL',
-            'SELECT v.locale FROM testimonials t JOIN testimonial_versions v ON v.testimonial_id=t.id AND v.version=t.published_version WHERE t.status="published" AND t.published_version IS NOT NULL AND TRIM(v.consent_reference)<>""',
-            'SELECT locale FROM homepage_sections WHERE status="published"',
-            'SELECT locale FROM navigation_items WHERE enabled=1',
+            'SELECT DISTINCT locale FROM site_pages WHERE status="published" AND published_version IS NOT NULL LIMIT 1000',
+            'SELECT DISTINCT v.locale FROM site_faqs f JOIN site_faq_versions v ON v.faq_id=f.id AND v.version=f.published_version WHERE f.status="published" AND f.published_version IS NOT NULL LIMIT 1000',
+            'SELECT DISTINCT v.locale FROM destination_guides g JOIN destination_guide_versions v ON v.guide_id=g.id AND v.version=g.published_version WHERE g.status="published" AND g.published_version IS NOT NULL LIMIT 1000',
+            'SELECT DISTINCT v.locale FROM testimonials t JOIN testimonial_versions v ON v.testimonial_id=t.id AND v.version=t.published_version WHERE t.status="published" AND t.published_version IS NOT NULL AND TRIM(v.consent_reference)<>"" LIMIT 1000',
+            'SELECT DISTINCT locale FROM homepage_sections WHERE status="published" LIMIT 1000',
+            'SELECT DISTINCT locale FROM navigation_items WHERE enabled=1 LIMIT 1000',
         ];
         foreach ($queries as $sql) {
             foreach ($this->pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN) as $value) {
@@ -47,9 +47,14 @@ final class PublicLocaleService
             }
         }
         $default=$this->defaultLocale();
-        $locales[strtolower($default)]=$default;
+        unset($locales[strtolower($default)]);
         asort($locales,SORT_STRING);
-        return array_values($locales);
+        $bounded=[strtolower($default)=>$default];
+        foreach ($locales as $key=>$locale) {
+            if (count($bounded)>=100) break;
+            $bounded[$key]=$locale;
+        }
+        return array_values($bounded);
     }
 
     public function resolve(?string $explicitLocale,?string $acceptLanguage): string
